@@ -156,6 +156,33 @@ it('imports a run as a draft entry: expense by department, each agency and the n
     expect($run->fresh()->status)->toBe(HrmsPayrollRunStatus::Pending)->and($run->fresh()->journal_entry_id)->toBeNull();
 });
 
+it('carries a deferred deduction as owed by the employee, and clears it when arrears are collected', function () {
+    // One ADMIN payslip could not cover ₱29.60 of its deductions; ₱10.00 deferred earlier is collected now.
+    $payload = payrollRunPayload($this->company->id);
+    foreach ([&$payload, &$payload['by_department'][1]] as &$part) {
+        $part['amounts']['deferred_deductions'] = 29_60;
+        $part['amounts']['arrears_collected'] = 10_00;
+        $part['amounts']['net_pay'] += 19_60;
+        $part['breakdown']['employee_deductions']['deferred_deductions'] = 29_60;
+        $part['breakdown']['employee_deductions']['arrears_collected'] = 10_00;
+    }
+    unset($part);
+    $payload['by_department'][0]['amounts'] += ['deferred_deductions' => 0, 'arrears_collected' => 0];
+
+    pushRun($this, $payload)->assertCreated();
+    $draft = app(ImportHrmsPayrollRun::class)->handle(HrmsPayrollRun::query()->sole(), [], $this->client);
+
+    $advances = $draft->lines->where('account_id', account($this->company, '1250')->id);
+    expect((int) $advances->sum(fn ($line): int => $line->debit->minor))->toBe(29_60)
+        ->and((int) $advances->sum(fn ($line): int => $line->credit->minor))->toBe(1_000_00 + 10_00)
+        ->and($draft->lines->firstWhere('account_id', account($this->company, '2240')->id)->credit->minor)->toBe(45_519_60);
+
+    // A deferral that is not in the breakdown does not reconcile.
+    $payload['run_id'] = 'another-run';
+    $payload['breakdown']['employee_deductions']['deferred_deductions'] = 0;
+    pushRun($this, $payload)->assertStatus(422);
+});
+
 it('replaces an earlier version: a pending one in place, a posted one by reversal', function () {
     pushRun($this, payrollRunPayload($this->company->id))->assertCreated();
     $v1 = HrmsPayrollRun::query()->sole();

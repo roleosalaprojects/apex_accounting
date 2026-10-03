@@ -18,6 +18,8 @@ use App\Models\HrmsPayrollRun;
  *      Cr Pag-IBIG payable (employee + employer + Pag-IBIG loan repayments)
  *      Cr Advances to employees (company loan repayments)
  *      Cr Other payroll deductions payable
+ *   Dr Advances to employees (deductions deferred: owed back by the employee)
+ *      Cr Advances to employees (arrears collected from an earlier deferral)
  *      Cr Salaries payable (net pay) — cleared when the run is paid
  */
 final class HrmsPayrollMapper
@@ -71,12 +73,18 @@ final class HrmsPayrollMapper
         $loans = (array) ($deductions['loan_repayments'] ?? []);
         $n = fn (array $from, string $key): int => (int) ($from[$key] ?? 0);
 
+        $deferred = $n($deductions, 'deferred_deductions');
+        if ($deferred > 0) {
+            $lines[] = new JournalLineData(account_id: $acc['employee_advances'], debit: $deferred, memo: 'Deductions deferred to a later payslip');
+        }
+
         $credits = [
             ['withholding_tax', $n($deductions, 'withholding_tax'), 'Withholding tax on compensation'],
             ['sss', $n($deductions, 'sss') + $n($employer, 'sss') + $n($employer, 'ec') + $n($loans, 'sss_loans'), 'SSS contributions, EC and loan repayments'],
             ['philhealth', $n($deductions, 'philhealth') + $n($employer, 'philhealth'), 'PhilHealth contributions'],
             ['pagibig', $n($deductions, 'pagibig') + $n($employer, 'pagibig') + $n($loans, 'pagibig_loans'), 'Pag-IBIG contributions and loan repayments'],
             ['employee_advances', $n($loans, 'company_loans'), 'Company loan repayments'],
+            ['employee_advances', $n($deductions, 'arrears_collected'), 'Arrears collected from earlier payslips'],
             ['other_deductions', $n($deductions, 'other'), 'Other payroll deductions'],
             ['net_pay_payable', (int) $run->amounts['net_pay'], 'Net pay'],
         ];
