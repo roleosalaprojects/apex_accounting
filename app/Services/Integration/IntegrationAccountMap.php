@@ -34,8 +34,12 @@ final class IntegrationAccountMap
         'salaries' => '6300',
         'employer_contributions' => '6310',
         'withholding_tax' => '2220',
-        'statutory_payable' => '2230',
-        'net_pay' => '1120',
+        'sss' => '2231',
+        'philhealth' => '2232',
+        'pagibig' => '2233',
+        'employee_advances' => '1250',
+        'other_deductions' => '2250',
+        'net_pay_payable' => '2240',
     ];
 
     /**

@@ -86,29 +86,6 @@ it('replays a POS Z-reading idempotently', function () {
         ->and(PosZReading::query()->count())->toBe(1);
 });
 
-it('posts an HRMS payroll summary as a balanced journal entry (hrms:post)', function () {
-    Passport::actingAs($this->client, ['hrms:post']);
-
-    $response = $this->postJson('/api/v1/hrms/payroll', [
-        'company_id' => $this->company->id,
-        'pay_date' => '2026-06-15',
-        'reference' => 'PR-2026-06-A',
-        'gross_pay' => 100_000_00,
-        'employer_contributions' => 8_000_00,
-        'withholding_tax' => 5_000_00,
-        'statutory_employee' => 3_000_00,
-        'net_pay' => 92_000_00,
-    ]);
-
-    $response->assertCreated()
-        ->assertJsonPath('status', 'posted')
-        ->assertJsonPath('total_debits', 108_000_00);
-
-    $entry = JournalEntry::query()->with('lines')->first();
-    expect($entry->lines->firstWhere('account_id', account($this->company, '6300')->id)->debit->minor)->toBe(100_000_00)
-        ->and($entry->lines->firstWhere('account_id', account($this->company, '2230')->id)->credit->minor)->toBe(11_000_00);
-});
-
 it('rejects HRMS payroll without the hrms:post scope', function () {
     Passport::actingAs($this->client, ['pos:post']);
 

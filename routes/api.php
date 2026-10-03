@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Route;
 
 /*
  * Apex ecosystem integration API (§14). Passport-authenticated; each client is
- * scoped: Apex POS gets je:post + invoice:post, Charlie HRMS gets je:post only.
+ * scoped: Apex POS gets je:post + invoice:post, Charlie HRMS gets hrms:post.
  */
 Route::prefix('v1')->middleware('auth:api')->group(function (): void {
     Route::post('journal-entries', [JournalEntryController::class, 'store'])
