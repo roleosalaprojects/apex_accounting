@@ -8,12 +8,13 @@ namespace App\Services\Integration;
  * Checks a Charlie HRMS payroll run against the agreed contract's invariants
  * before it is allowed into the inbox: the deductions take gross to net, the
  * breakdown adds up to the amounts (a deduction too large for a payslip is
- * deferred, and collected from a later one as arrears), the departments add up to the run, and
+ * deferred and collected from a later one as arrears, or waived by the
+ * company), the departments add up to the run, and
  * nobody is paid a negative amount.
  */
 final class HrmsPayrollPayload
 {
-    private const AMOUNTS = ['gross_pay', 'employer_contributions', 'withholding_tax', 'statutory_employee', 'loan_repayments', 'attendance_deductions', 'other_deductions', 'arrears_collected', 'deferred_deductions', 'net_pay'];
+    private const AMOUNTS = ['gross_pay', 'employer_contributions', 'withholding_tax', 'statutory_employee', 'loan_repayments', 'attendance_deductions', 'other_deductions', 'arrears_collected', 'deferred_deductions', 'waived_deductions', 'net_pay'];
 
     /**
      * @param  array<string, mixed>  $payload
@@ -62,7 +63,7 @@ final class HrmsPayrollPayload
             }
         }
         $net = $a('gross_pay') - $a('statutory_employee') - $a('withholding_tax') - $a('loan_repayments') - $a('attendance_deductions') - $a('other_deductions')
-            - $a('arrears_collected') + $a('deferred_deductions');
+            - $a('arrears_collected') + $a('deferred_deductions') + $a('waived_deductions');
         if ($net !== $a('net_pay')) {
             return "{$label}: gross less deductions is {$net}, but net pay says {$a('net_pay')}.";
         }
@@ -82,6 +83,7 @@ final class HrmsPayrollPayload
             'other_deductions' => $d('other'),
             'arrears_collected' => $d('arrears_collected'),
             'deferred_deductions' => $d('deferred_deductions'),
+            'waived_deductions' => $d('waived_deductions'),
             'employer_contributions' => (int) array_sum(array_map('intval', $employer)),
         ];
         foreach ($checks as $key => $sum) {

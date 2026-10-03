@@ -11,6 +11,7 @@ use App\Models\HrmsPayrollRun;
  * Turns a staged Charlie HRMS payroll run into balanced journal lines (§14):
  *   Dr Salaries & wages (each earning, by department; attendance deductions
  *      come off as pay never earned)
+ *   Dr Salaries & wages (deductions the company waived, by department)
  *   Dr Employer contributions (by department)
  *      Cr Withholding tax payable — compensation
  *      Cr SSS payable (employee + employer + EC + SSS loan repayments)
@@ -59,6 +60,10 @@ final class HrmsPayrollMapper
             $attendance = (int) ($breakdown['employee_deductions']['attendance_deductions'] ?? 0);
             if ($attendance > 0) {
                 $lines[] = new JournalLineData(account_id: $acc['salaries'], credit: $attendance, memo: 'Tardiness & undertime'.$suffix, department_id: $departmentId);
+            }
+            $waived = (int) ($breakdown['employee_deductions']['waived_deductions'] ?? 0);
+            if ($waived > 0) {
+                $lines[] = new JournalLineData(account_id: $acc['salaries'], debit: $waived, memo: 'Deductions shouldered by the company'.$suffix, department_id: $departmentId);
             }
             foreach (self::EMPLOYER as $key => $label) {
                 $amount = (int) ($breakdown['employer_contributions'][$key] ?? 0);

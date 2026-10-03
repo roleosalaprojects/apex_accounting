@@ -183,6 +183,25 @@ it('carries a deferred deduction as owed by the employee, and clears it when arr
     pushRun($this, $payload)->assertStatus(422);
 });
 
+it('books a shortfall the company waives as salaries expense of that department', function () {
+    $payload = payrollRunPayload($this->company->id);
+    foreach ([&$payload, &$payload['by_department'][0]] as &$part) {
+        $part['amounts']['waived_deductions'] = 50_00;
+        $part['amounts']['net_pay'] += 50_00;
+        $part['breakdown']['employee_deductions']['waived_deductions'] = 50_00;
+    }
+    unset($part);
+    $payload['by_department'][1]['amounts']['waived_deductions'] = 0;
+
+    pushRun($this, $payload)->assertCreated();
+    $draft = app(ImportHrmsPayrollRun::class)->handle(HrmsPayrollRun::query()->sole(), [], $this->client);
+
+    $salaries = $draft->lines->where('account_id', account($this->company, '6300')->id)->where('department_id', $this->ops->id);
+    expect((int) $salaries->sum(fn ($line): int => $line->debit->minor - $line->credit->minor))->toBe(31_750_00)
+        ->and($draft->lines->where('account_id', account($this->company, '1250')->id)->sum(fn ($line): int => $line->debit->minor))->toBe(0)
+        ->and($draft->lines->firstWhere('account_id', account($this->company, '2240')->id)->credit->minor)->toBe(45_550_00);
+});
+
 it('replaces an earlier version: a pending one in place, a posted one by reversal', function () {
     pushRun($this, payrollRunPayload($this->company->id))->assertCreated();
     $v1 = HrmsPayrollRun::query()->sole();
