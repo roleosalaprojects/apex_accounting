@@ -10,6 +10,7 @@ use App\Enums\CompanyRole;
 use App\Enums\HrmsPayrollRunStatus;
 use App\Enums\JournalStatus;
 use App\Filament\Resources\HrmsPayrollRuns\Pages\ListHrmsPayrollRuns;
+use App\Filament\Resources\JournalEntries\Pages\ListJournalEntries;
 use App\Models\Department;
 use App\Models\HrmsDepartmentMap;
 use App\Models\HrmsPayrollRun;
@@ -255,4 +256,46 @@ it('works the inbox from the screen', function () {
 
     expect($run->fresh()->status)->toBe(HrmsPayrollRunStatus::Imported)
         ->and(JournalEntry::query()->sole()->status)->toBe(JournalStatus::Draft);
+});
+
+it('imports, dismisses and restores runs in bulk, then posts the drafts in bulk', function () {
+    pushRun($this, payrollRunPayload($this->company->id))->assertCreated();
+    pushRun($this, payrollRunPayload($this->company->id, ['run_id' => 'run-2', 'pay_date' => '2026-06-10']))->assertCreated();
+    pushRun($this, payrollRunPayload($this->company->id, ['run_id' => 'run-3']))->assertCreated();
+    pushRun($this, ['type' => 'payroll_run', 'event' => 'paid', 'company_id' => $this->company->id, 'run_id' => 'run-2', 'version' => 1,
+        'payment' => ['paid_on' => '2026-06-10', 'amount' => 45_500_00]])->assertCreated();
+    [$first, $second, $third] = HrmsPayrollRun::query()->orderBy('id')->get()->all();
+    $this->actingAs(makeUserWithRole($this->company, CompanyRole::Owner), 'web');
+    Filament::setTenant($this->company);
+
+    Livewire::test(ListHrmsPayrollRuns::class)
+        ->callTableBulkAction('dismissSelected', [$third])
+        ->callTableBulkAction('importSelected', [$first, $second, $third])
+        ->assertNotified('2 run(s) imported as drafts')
+        ->callTableBulkAction('importPaymentsSelected', [$first, $second], ['account_id' => account($this->company, '1120')->id])
+        ->assertNotified('1 payment(s) imported as drafts')
+        ->callTableBulkAction('restoreSelected', [$first, $third]);
+
+    expect($first->fresh()->status)->toBe(HrmsPayrollRunStatus::Imported)
+        ->and($second->fresh()->status)->toBe(HrmsPayrollRunStatus::Imported)
+        ->and($second->fresh()->payment_status)->toBe('imported')
+        ->and($third->fresh()->status)->toBe(HrmsPayrollRunStatus::Pending);
+
+    $drafts = JournalEntry::query()->where('status', JournalStatus::Draft->value)->get();
+    expect($drafts)->toHaveCount(3);
+
+    Livewire::test(ListJournalEntries::class)
+        ->callTableBulkAction('postSelected', $drafts)
+        ->assertNotified('3 draft(s) posted');
+
+    expect(JournalEntry::query()->where('status', JournalStatus::Posted->value)->count())->toBe(3)
+        ->and(JournalEntry::query()->where('status', JournalStatus::Draft->value)->count())->toBe(0)
+        ->and($second->fresh()->journalEntry->status)->toBe(JournalStatus::Posted);
+
+    // A bookkeeper can draft but not post, so the bulk post is not theirs to run.
+    pushRun($this, payrollRunPayload($this->company->id, ['run_id' => 'run-4']))->assertCreated();
+    $draft = app(ImportHrmsPayrollRun::class)->handle(HrmsPayrollRun::query()->where('run_id', 'run-4')->sole(), [], $this->client);
+    $this->actingAs(makeUserWithRole($this->company, CompanyRole::Bookkeeper), 'web');
+    Livewire::test(ListJournalEntries::class)->callTableBulkAction('postSelected', [$draft]);
+    expect($draft->fresh()->status)->toBe(JournalStatus::Draft);
 });

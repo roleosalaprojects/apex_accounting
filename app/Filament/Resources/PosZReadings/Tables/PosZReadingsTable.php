@@ -6,6 +6,7 @@ namespace App\Filament\Resources\PosZReadings\Tables;
 
 use App\Actions\Integration\ImportPosZReading;
 use App\Enums\PosZReadingStatus;
+use App\Filament\Support\InboxBulk;
 use App\Models\PosZReading;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
@@ -111,6 +112,8 @@ class PosZReadingsTable
                                 ->send();
                         })
                         ->deselectRecordsAfterCompletion(),
+                    InboxBulk::dismiss(PosZReadingStatus::Pending, PosZReadingStatus::Dismissed),
+                    InboxBulk::restore(PosZReadingStatus::Dismissed, PosZReadingStatus::Pending),
                     DeleteBulkAction::make(),
                 ]),
             ]);

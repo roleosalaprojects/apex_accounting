@@ -9,6 +9,7 @@ use App\Actions\Integration\ImportHrmsExpenseClaimPayment;
 use App\Enums\AccountSubtype;
 use App\Enums\AccountType;
 use App\Enums\HrmsPayrollRunStatus;
+use App\Filament\Support\InboxBulk;
 use App\Models\Account;
 use App\Models\Department;
 use App\Models\HrmsCategoryMap;
@@ -118,50 +119,23 @@ class HrmsExpenseClaimsTable
                         ->authorize('import')
                         ->requiresConfirmation()
                         ->modalDescription('Each claim becomes its own draft entry, using the account already picked for its category.')
-                        ->action(fn (Collection $records) => self::bulk($records, 'claim(s)',
-                            fn (HrmsExpenseClaim $c): bool => $c->isPending(),
-                            fn (HrmsExpenseClaim $c) => app(ImportHrmsExpenseClaim::class)->handle($c, [], Auth::user()),
-                            'Import a claim of that category once to pick its account.'))
+                        ->action(fn (Collection $records) => InboxBulk::run($records, 'claim(s) imported as drafts',
+                            fn (Model $c): bool => $c instanceof HrmsExpenseClaim && $c->isPending(),
+                            fn (Model $c) => app(ImportHrmsExpenseClaim::class)->handle($c, [], Auth::user()),
+                            'Import one claim of each category by itself first to pick its account.'))
                         ->deselectRecordsAfterCompletion(),
                     BulkAction::make('importPaymentsSelected')
                         ->label('Import selected reimbursements')->icon('heroicon-o-banknotes')->color('success')
                         ->authorize('import')
                         ->schema([self::paidFromSelect()])
-                        ->action(fn (Collection $records, array $data) => self::bulk($records, 'reimbursement(s)',
-                            fn (HrmsExpenseClaim $c): bool => $c->payment_status === 'pending',
-                            fn (HrmsExpenseClaim $c) => app(ImportHrmsExpenseClaimPayment::class)->handle($c, (int) $data['account_id'], Auth::user()),
-                            'Check the period is open.'))
+                        ->action(fn (Collection $records, array $data) => InboxBulk::run($records, 'reimbursement(s) imported as drafts',
+                            fn (Model $c): bool => $c instanceof HrmsExpenseClaim && $c->payment_status === 'pending',
+                            fn (Model $c) => app(ImportHrmsExpenseClaimPayment::class)->handle($c, (int) $data['account_id'], Auth::user())))
                         ->deselectRecordsAfterCompletion(),
+                    InboxBulk::dismiss(HrmsPayrollRunStatus::Pending, HrmsPayrollRunStatus::Dismissed),
+                    InboxBulk::restore(HrmsPayrollRunStatus::Dismissed, HrmsPayrollRunStatus::Pending),
                 ]),
             ]);
-    }
-
-    /**
-     * @param  Collection<int, Model>  $records
-     * @param  \Closure(HrmsExpenseClaim): bool  $eligible
-     * @param  \Closure(HrmsExpenseClaim): mixed  $import
-     */
-    private static function bulk(Collection $records, string $noun, \Closure $eligible, \Closure $import, string $hint): void
-    {
-        $imported = 0;
-        $failed = 0;
-        foreach ($records as $record) {
-            if (! $record instanceof HrmsExpenseClaim || ! $eligible($record)) {
-                continue;
-            }
-            try {
-                $import($record);
-                $imported++;
-            } catch (Throwable) {
-                $failed++;
-            }
-        }
-
-        Notification::make()
-            ->title("Imported {$imported} {$noun} as drafts")
-            ->body($failed > 0 ? "{$failed} could not be imported. {$hint}" : null)
-            ->status($failed > 0 ? 'warning' : 'success')
-            ->send();
     }
 
     private static function paidFromSelect(): Select

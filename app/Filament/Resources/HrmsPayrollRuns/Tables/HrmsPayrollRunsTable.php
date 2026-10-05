@@ -8,16 +8,21 @@ use App\Actions\Integration\ImportHrmsPayrollPayment;
 use App\Actions\Integration\ImportHrmsPayrollRun;
 use App\Enums\AccountSubtype;
 use App\Enums\HrmsPayrollRunStatus;
+use App\Filament\Support\InboxBulk;
 use App\Models\Account;
 use App\Models\Department;
 use App\Models\HrmsDepartmentMap;
 use App\Models\HrmsPayrollRun;
 use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
+use Filament\Actions\BulkActionGroup;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Throwable;
 
@@ -81,11 +86,7 @@ class HrmsPayrollRunsTable
                     ->authorize('import')
                     ->modalDescription(fn (HrmsPayrollRun $r): string => 'Creates a draft entry clearing salaries payable: ₱'.number_format(((int) ($r->payment['amount'] ?? 0)) / 100, 2).' paid on '.($r->payment['paid_on'] ?? '—').'.')
                     ->schema([
-                        Select::make('account_id')->label('Paid from')
-                            ->options(fn () => Account::query()
-                                ->whereIn('subtype', [AccountSubtype::Cash->value, AccountSubtype::Bank->value])
-                                ->orderBy('code')->get()->mapWithKeys(fn (Account $a) => [$a->id => "{$a->code} — {$a->name}"]))
-                            ->required()->searchable(),
+                        self::paidFromSelect(),
                     ])
                     ->visible(fn (HrmsPayrollRun $r): bool => $r->payment_status === 'pending' && $r->status !== HrmsPayrollRunStatus::Superseded)
                     ->action(function (HrmsPayrollRun $record, array $data): void {
@@ -109,7 +110,39 @@ class HrmsPayrollRunsTable
                     ->authorize('import')
                     ->visible(fn (HrmsPayrollRun $r): bool => $r->status === HrmsPayrollRunStatus::Dismissed)
                     ->action(fn (HrmsPayrollRun $record) => $record->update(['status' => HrmsPayrollRunStatus::Pending])),
+            ])
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    BulkAction::make('importSelected')
+                        ->label('Import selected as drafts')->icon('heroicon-o-arrow-right-circle')->color('success')
+                        ->authorize('import')
+                        ->requiresConfirmation()
+                        ->modalDescription('Each run becomes its own draft entry, using the department mapping remembered so far. Departments not mapped yet post without a department.')
+                        ->action(fn (Collection $records) => InboxBulk::run($records, 'run(s) imported as drafts',
+                            fn (Model $r): bool => $r instanceof HrmsPayrollRun && $r->isPending(),
+                            fn (Model $r) => app(ImportHrmsPayrollRun::class)->handle($r, [], Auth::user())))
+                        ->deselectRecordsAfterCompletion(),
+                    BulkAction::make('importPaymentsSelected')
+                        ->label('Import selected payments')->icon('heroicon-o-banknotes')->color('success')
+                        ->authorize('import')
+                        ->schema([self::paidFromSelect()])
+                        ->action(fn (Collection $records, array $data) => InboxBulk::run($records, 'payment(s) imported as drafts',
+                            fn (Model $r): bool => $r instanceof HrmsPayrollRun && $r->payment_status === 'pending' && $r->status !== HrmsPayrollRunStatus::Superseded,
+                            fn (Model $r) => app(ImportHrmsPayrollPayment::class)->handle($r, (int) $data['account_id'], Auth::user())))
+                        ->deselectRecordsAfterCompletion(),
+                    InboxBulk::dismiss(HrmsPayrollRunStatus::Pending, HrmsPayrollRunStatus::Dismissed),
+                    InboxBulk::restore(HrmsPayrollRunStatus::Dismissed, HrmsPayrollRunStatus::Pending),
+                ]),
             ]);
+    }
+
+    private static function paidFromSelect(): Select
+    {
+        return Select::make('account_id')->label('Paid from')
+            ->options(fn () => Account::query()
+                ->whereIn('subtype', [AccountSubtype::Cash->value, AccountSubtype::Bank->value])
+                ->orderBy('code')->get()->mapWithKeys(fn (Account $a) => [$a->id => "{$a->code} — {$a->name}"]))
+            ->required()->searchable();
     }
 
     /**
