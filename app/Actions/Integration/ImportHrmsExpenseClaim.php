@@ -33,17 +33,26 @@ final class ImportHrmsExpenseClaim
 
     /**
      * @param  array<string, int|string|null>  $accounts  Charlie category code => expense account id
+     * @param  array<string, int|string|null>  $departments  Charlie department code => department id, when chosen
      */
-    public function handle(HrmsExpenseClaim $claim, array $accounts = [], ?User $actor = null): JournalEntry
+    public function handle(HrmsExpenseClaim $claim, array $accounts = [], ?User $actor = null, array $departments = []): JournalEntry
     {
-        return DB::transaction(function () use ($claim, $accounts, $actor): JournalEntry {
+        return DB::transaction(function () use ($claim, $accounts, $actor, $departments): JournalEntry {
             if (! $claim->isPending()) {
                 throw new RuntimeException('Only a pending expense claim can be imported.');
             }
 
             $expense = $this->remember($claim, $accounts);
-            $departmentId = $claim->department_code === null ? null
-                : HrmsDepartmentMap::learn($claim->company_id, $claim->department_code, $claim->department_name)->department_id;
+            $departmentId = null;
+            if ($claim->department_code !== null) {
+                $map = HrmsDepartmentMap::learn($claim->company_id, $claim->department_code, $claim->department_name);
+                if (array_key_exists($claim->department_code, $departments)) {
+                    $chosen = $departments[$claim->department_code];
+                    $map->department_id = $chosen === null || $chosen === '' ? null : (int) $chosen;
+                    $map->save();
+                }
+                $departmentId = $map->department_id;
+            }
 
             $lines = [];
             foreach ($claim->lines as $line) {

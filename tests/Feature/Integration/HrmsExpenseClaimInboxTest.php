@@ -123,13 +123,14 @@ it('works the claims inbox from the screen, one by one and in bulk', function ()
     pushClaim($this, claimPayload($this->company->id, ['claim_id' => 'claim-0003', 'reference' => 'EXP-2026-0044',
         'lines' => [['category_code' => 'MEAL', 'category_name' => 'Meals']]]))->assertCreated();
     [$first, $second, $third] = HrmsExpenseClaim::query()->orderBy('id')->get()->all();
+    $field = Department::factory()->create(['company_id' => $this->company->id, 'code' => 'FLD', 'name' => 'Field']);
     $this->actingAs($this->client, 'web');
     Filament::setTenant($this->company);
 
     Livewire::test(ListHrmsExpenseClaims::class)
         ->assertCanSeeTableRecords([$first, $second, $third])
         ->assertSee('Maria Santos')->assertSee('1,850.00')
-        ->callTableAction('import', $first, ['accounts' => ['TRAVEL' => account($this->company, '6600')->id]])
+        ->callTableAction('import', $first, ['accounts' => ['TRAVEL' => account($this->company, '6600')->id], 'departments' => ['OPS' => $field->id]])
         ->assertNotified()
         ->callTableBulkAction('importSelected', [$second, $third])   // MEAL has no account yet
         ->assertNotified();
@@ -137,5 +138,7 @@ it('works the claims inbox from the screen, one by one and in bulk', function ()
     expect($first->fresh()->status)->toBe(HrmsPayrollRunStatus::Imported)
         ->and($second->fresh()->status)->toBe(HrmsPayrollRunStatus::Imported)
         ->and($third->fresh()->status)->toBe(HrmsPayrollRunStatus::Pending)
-        ->and(JournalEntry::query()->count())->toBe(2);
+        ->and(JournalEntry::query()->count())->toBe(2)
+        // The department picked on the first claim is remembered for the second.
+        ->and(JournalEntry::query()->with('lines')->get()->flatMap->lines->where('debit.minor', '>', 0)->pluck('department_id')->all())->toBe([$field->id, $field->id]);
 });

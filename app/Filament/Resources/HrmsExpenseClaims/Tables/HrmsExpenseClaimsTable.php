@@ -10,7 +10,9 @@ use App\Enums\AccountSubtype;
 use App\Enums\AccountType;
 use App\Enums\HrmsPayrollRunStatus;
 use App\Models\Account;
+use App\Models\Department;
 use App\Models\HrmsCategoryMap;
+use App\Models\HrmsDepartmentMap;
 use App\Models\HrmsExpenseClaim;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
@@ -72,7 +74,7 @@ class HrmsExpenseClaimsTable
                     ->visible(fn (HrmsExpenseClaim $c): bool => $c->isPending())
                     ->action(function (HrmsExpenseClaim $record, array $data): void {
                         try {
-                            $draft = app(ImportHrmsExpenseClaim::class)->handle($record, (array) ($data['accounts'] ?? []), Auth::user());
+                            $draft = app(ImportHrmsExpenseClaim::class)->handle($record, (array) ($data['accounts'] ?? []), Auth::user(), (array) ($data['departments'] ?? []));
                             Notification::make()->success()
                                 ->title('Imported as draft journal entry')
                                 ->body("Draft entry #{$draft->id} is ready for review in Journal Entries.")
@@ -191,6 +193,17 @@ class HrmsExpenseClaimsTable
                 ->default($known[$code] ?? null)
                 ->required()
                 ->searchable();
+        }
+
+        if ($claim->department_code !== null) {
+            $selects[] = Select::make("departments.{$claim->department_code}")
+                ->label('Department: '.$claim->department_code.($claim->department_name !== null ? " — {$claim->department_name}" : ''))
+                ->options(fn (): array => Department::query()->where('is_active', true)->orderBy('code')->get()
+                    ->mapWithKeys(fn (Department $d): array => [$d->id => "{$d->code} — {$d->name}"])->all())
+                ->default(HrmsDepartmentMap::query()->where('code', $claim->department_code)->value('department_id'))
+                ->searchable()
+                ->placeholder('No department')
+                ->helperText('Remembered for payroll and later claims from this department.');
         }
 
         return $selects;
