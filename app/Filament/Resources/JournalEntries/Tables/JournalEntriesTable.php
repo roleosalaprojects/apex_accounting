@@ -27,6 +27,7 @@ class JournalEntriesTable
         'hrms.payroll.payment' => 'Payroll payment',
         'hrms.claim' => 'Expense claim',
         'hrms.claim.payment' => 'Claim reimbursement',
+        'hrms.loan' => 'Employee loan',
     ];
 
     public static function configure(Table $table): Table

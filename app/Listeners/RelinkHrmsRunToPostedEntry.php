@@ -6,6 +6,7 @@ namespace App\Listeners;
 
 use App\Events\Ledger\DraftJournalEntryPosted;
 use App\Models\HrmsExpenseClaim;
+use App\Models\HrmsLoanEvent;
 use App\Models\HrmsPayrollRun;
 
 /**
@@ -22,6 +23,7 @@ final class RelinkHrmsRunToPostedEntry
             'hrms.payroll.payment' => [HrmsPayrollRun::class, 'payment_journal_entry_id'],
             'hrms.claim' => [HrmsExpenseClaim::class, 'journal_entry_id'],
             'hrms.claim.payment' => [HrmsExpenseClaim::class, 'payment_journal_entry_id'],
+            'hrms.loan' => [HrmsLoanEvent::class, 'journal_entry_id'],
             default => [null, null],
         };
         if ($model === null) {

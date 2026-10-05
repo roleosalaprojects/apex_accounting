@@ -27,7 +27,7 @@ class AppServiceProvider extends ServiceProvider
             'je:post' => 'Post journal entries',
             'invoice:post' => 'Post invoices',
             'pos:post' => 'Send POS Z-readings to the inbox',
-            'hrms:post' => 'Send HRMS payroll and expense claims to the inbox',
+            'hrms:post' => 'Send HRMS payroll, expense claims and loans to the inbox',
             'reports:read' => 'Read reports and the chart of accounts',
         ]);
 

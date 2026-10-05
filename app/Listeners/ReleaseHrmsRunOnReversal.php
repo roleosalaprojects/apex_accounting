@@ -7,6 +7,7 @@ namespace App\Listeners;
 use App\Enums\HrmsPayrollRunStatus;
 use App\Events\Ledger\JournalEntryReversed;
 use App\Models\HrmsExpenseClaim;
+use App\Models\HrmsLoanEvent;
 use App\Models\HrmsPayrollRun;
 
 /**
@@ -23,6 +24,7 @@ final class ReleaseHrmsRunOnReversal
             'hrms.payroll.payment' => [HrmsPayrollRun::class, true],
             'hrms.claim' => [HrmsExpenseClaim::class, false],
             'hrms.claim.payment' => [HrmsExpenseClaim::class, true],
+            'hrms.loan' => [HrmsLoanEvent::class, false],
             default => [null, false],
         };
         if ($model === null) {
