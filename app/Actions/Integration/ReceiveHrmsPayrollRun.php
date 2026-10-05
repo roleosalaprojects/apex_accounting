@@ -7,7 +7,6 @@ namespace App\Actions\Integration;
 use App\Actions\Ledger\ReverseJournalEntry;
 use App\Enums\HrmsPayrollRunStatus;
 use App\Enums\JournalStatus;
-use App\Models\Department;
 use App\Models\HrmsDepartmentMap;
 use App\Models\HrmsPayrollRun;
 use App\Models\JournalEntry;
@@ -83,14 +82,7 @@ final class ReceiveHrmsPayrollRun
     private function learnDepartments(HrmsPayrollRun $run): void
     {
         foreach ($run->departmentCodes() as $code => $name) {
-            $map = HrmsDepartmentMap::query()->withoutGlobalScopes()
-                ->firstOrNew(['company_id' => $run->company_id, 'code' => $code]);
-            $map->name = $name;
-            if (! $map->exists) {
-                $map->department_id = Department::query()->withoutGlobalScopes()
-                    ->where('company_id', $run->company_id)->where('code', $code)->value('id');
-            }
-            $map->save();
+            HrmsDepartmentMap::learn($run->company_id, $code, $name);
         }
     }
 }

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Api\V1\AccountController;
+use App\Http\Controllers\Api\V1\HrmsExpenseClaimController;
 use App\Http\Controllers\Api\V1\HrmsPayrollController;
 use App\Http\Controllers\Api\V1\InvoiceController;
 use App\Http\Controllers\Api\V1\JournalEntryController;
@@ -27,6 +28,9 @@ Route::prefix('v1')->middleware('auth:api')->group(function (): void {
 
     // Charlie HRMS — payroll summary mapped to a journal entry.
     Route::post('hrms/payroll', [HrmsPayrollController::class, 'store'])
+        ->middleware(['scope:hrms:post', 'idempotency']);
+
+    Route::post('hrms/expense-claims', [HrmsExpenseClaimController::class, 'store'])
         ->middleware(['scope:hrms:post', 'idempotency']);
 
     Route::get('accounts', [AccountController::class, 'index'])

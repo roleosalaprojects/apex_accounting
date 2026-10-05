@@ -42,6 +42,11 @@ final class IntegrationAccountMap
         'net_pay_payable' => '2240',
     ];
 
+    /** @var array<string, string> */
+    private const HRMS_CLAIMS = [
+        'reimbursements_payable' => '2260',
+    ];
+
     /**
      * @return array<string, int>
      */
@@ -56,6 +61,14 @@ final class IntegrationAccountMap
     public function hrms(int $companyId): array
     {
         return $this->resolve($companyId, self::HRMS);
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    public function hrmsClaims(int $companyId): array
+    {
+        return $this->resolve($companyId, self::HRMS_CLAIMS);
     }
 
     /**

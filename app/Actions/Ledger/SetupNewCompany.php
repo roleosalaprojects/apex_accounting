@@ -47,6 +47,7 @@ final class SetupNewCompany
         '2233' => ['Pag-IBIG Payable', AccountSubtype::OtherCurrentLiability, false],
         '2240' => ['Salaries Payable', AccountSubtype::OtherCurrentLiability, false],
         '2250' => ['Other Payroll Deductions Payable', AccountSubtype::OtherCurrentLiability, false],
+        '2260' => ['Employee Reimbursements Payable', AccountSubtype::OtherCurrentLiability, false],
         // Equity
         '3100' => ['Share Capital', AccountSubtype::Equity, false],
         '3900' => ['Retained Earnings', AccountSubtype::RetainedEarnings, true],
