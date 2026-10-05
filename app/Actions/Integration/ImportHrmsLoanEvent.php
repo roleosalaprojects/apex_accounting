@@ -20,7 +20,9 @@ use Spatie\LaravelData\DataCollection;
  * Imports a staged company-loan event (§14) as a balanced DRAFT entry
  * against the bank or cash account the accountant picks: a release pays the
  * advance out (Dr Advances to Employees / Cr bank), a repayment outside
- * payroll brings it back (Dr bank / Cr Advances to Employees).
+ * payroll brings it back (Dr bank / Cr Advances to Employees). A loan that
+ * was already part-repaid before Charlie knew it comes in at what was still
+ * owed then.
  */
 final class ImportHrmsLoanEvent
 {
@@ -39,15 +41,16 @@ final class ImportHrmsLoanEvent
             $advances = $this->accounts->hrms($event->company_id)['employee_advances'];
             $label = trim(($event->loan_type_name ?? 'Loan').' '.($event->reference ?? $event->loan_id)).' — '.$event->employeeLabel();
             $bankMemo = $event->bank_reference ?? $label;
+            $amount = $event->bookAmount();
 
             $lines = $event->isRelease()
                 ? [
-                    new JournalLineData(account_id: $advances, debit: $event->amount, memo: 'Released: '.$label),
-                    new JournalLineData(account_id: $bankAccountId, credit: $event->amount, memo: $bankMemo),
+                    new JournalLineData(account_id: $advances, debit: $amount, memo: 'Released: '.$label),
+                    new JournalLineData(account_id: $bankAccountId, credit: $amount, memo: $bankMemo),
                 ]
                 : [
-                    new JournalLineData(account_id: $bankAccountId, debit: $event->amount, memo: $bankMemo),
-                    new JournalLineData(account_id: $advances, credit: $event->amount, memo: 'Repayment: '.$label),
+                    new JournalLineData(account_id: $bankAccountId, debit: $amount, memo: $bankMemo),
+                    new JournalLineData(account_id: $advances, credit: $amount, memo: 'Repayment: '.$label),
                 ];
 
             $draft = $this->createDraft->handle(new JournalEntryData(

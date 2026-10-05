@@ -71,6 +71,18 @@ final class HrmsLoanEvent extends Model
         return $this->kind === 'released';
     }
 
+    /** Repaid before the loan was recorded in Charlie; it never reaches the books as an event. */
+    public function openingRepaid(): int
+    {
+        return (int) ($this->details['opening_repaid'] ?? 0);
+    }
+
+    /** What the import brings into the books: the amount, less anything repaid beforehand. */
+    public function bookAmount(): int
+    {
+        return $this->amount - $this->openingRepaid();
+    }
+
     /** Who the loan belongs to, as shown to the accountant. */
     public function employeeLabel(): string
     {

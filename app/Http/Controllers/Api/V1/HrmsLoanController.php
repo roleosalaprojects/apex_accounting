@@ -40,6 +40,7 @@ final class HrmsLoanController extends ApiController
             'department.name' => ['nullable', 'string', 'max:255'],
             'released_on' => [$onRelease, 'date'],
             'principal' => [$onRelease, 'integer'],
+            'opening_repaid' => ['nullable', 'integer', 'min:0'],
             'term_months' => ['nullable', 'integer', 'min:0'],
             'monthly_amortization' => ['nullable', 'integer', 'min:0'],
             'payment.method' => ['nullable', 'string', 'max:40'],
@@ -71,6 +72,10 @@ final class HrmsLoanController extends ApiController
         if ($amount <= 0) {
             return new JsonResponse(['message' => 'The amount must be above zero.'], 422);
         }
+        $openingRepaid = $payment ? 0 : (int) ($validated['opening_repaid'] ?? 0);
+        if ($openingRepaid >= $amount) {
+            return new JsonResponse(['message' => 'The amount repaid before the loan was recorded must be less than the principal.'], 422);
+        }
         if ($payment && $release === null) {
             return new JsonResponse(['message' => 'This loan has not been received yet; send its release first.'], 422);
         }
@@ -94,6 +99,7 @@ final class HrmsLoanController extends ApiController
             'bank_reference' => $payment ? ($validated['bank_reference'] ?? null) : ($validated['payment']['bank_reference'] ?? null),
             'details' => array_filter([
                 'kind' => $validated['kind'] ?? null,
+                'opening_repaid' => $openingRepaid > 0 ? $openingRepaid : null,
                 'term_months' => $validated['term_months'] ?? null,
                 'monthly_amortization' => $validated['monthly_amortization'] ?? null,
                 'remarks' => $validated['remarks'] ?? null,

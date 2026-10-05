@@ -39,7 +39,10 @@ class HrmsLoanEventsTable
                     ->state(fn (HrmsLoanEvent $e): string => $e->employeeLabel())
                     ->description(fn (HrmsLoanEvent $e): ?string => $e->department_name ?? $e->department_code),
                 TextColumn::make('amount')->alignEnd()
-                    ->state(fn (HrmsLoanEvent $e): string => number_format($e->amount / 100, 2)),
+                    ->state(fn (HrmsLoanEvent $e): string => number_format($e->amount / 100, 2))
+                    ->description(fn (HrmsLoanEvent $e): ?string => $e->openingRepaid() > 0
+                        ? number_format($e->openingRepaid() / 100, 2).' repaid earlier — '.number_format($e->bookAmount() / 100, 2).' to book'
+                        : null),
                 TextColumn::make('method')->placeholder('—')
                     ->formatStateUsing(fn (string $state): string => ucfirst(str_replace('_', ' ', $state)))->toggleable(),
                 TextColumn::make('status')->badge()
@@ -68,7 +71,7 @@ class HrmsLoanEventsTable
                     ->modalDescription(fn (HrmsLoanEvent $e): string => $e->isRelease()
                         ? 'Creates a draft entry: Advances to Employees against the account the money was paid from.'
                         : 'Creates a draft entry: the account the money was received in against Advances to Employees.')
-                    ->schema(fn (HrmsLoanEvent $record): array => [self::accountSelect($record->isRelease() ? 'Paid from' : 'Received in')])
+                    ->schema(fn (HrmsLoanEvent $record): array => [self::accountSelect($record->isRelease() ? 'Paid from' : 'Received in', equity: $record->isRelease())])
                     ->visible(fn (HrmsLoanEvent $e): bool => $e->isPending())
                     ->action(function (HrmsLoanEvent $record, array $data): void {
                         try {
@@ -98,7 +101,7 @@ class HrmsLoanEventsTable
                         ->label('Import selected as drafts')->icon('heroicon-o-arrow-right-circle')->color('success')
                         ->authorize('import')
                         ->modalDescription('Each release and repayment becomes its own draft entry against the account picked here.')
-                        ->schema([self::accountSelect('Bank or cash account')])
+                        ->schema([self::accountSelect('Bank or cash account', equity: true)])
                         ->action(fn (Collection $records, array $data) => InboxBulk::run($records, 'loan event(s) imported as drafts',
                             fn (Model $e): bool => $e instanceof HrmsLoanEvent && $e->isPending(),
                             fn (Model $e) => app(ImportHrmsLoanEvent::class)->handle($e, (int) $data['account_id'], Auth::user())))
@@ -109,11 +112,18 @@ class HrmsLoanEventsTable
             ]);
     }
 
-    private static function accountSelect(string $label): Select
+    /**
+     * Bank and cash accounts; for releases also Opening Balance Equity, for
+     * loans paid out before the books started.
+     */
+    private static function accountSelect(string $label, bool $equity = false): Select
     {
         return Select::make('account_id')->label($label)
+            ->helperText($equity ? 'For a loan paid out before these books started, pick Opening Balance Equity.' : null)
             ->options(fn () => Account::query()
-                ->whereIn('subtype', [AccountSubtype::Cash->value, AccountSubtype::Bank->value])
+                ->where(fn ($query) => $query
+                    ->whereIn('subtype', [AccountSubtype::Cash->value, AccountSubtype::Bank->value])
+                    ->when($equity, fn ($query) => $query->orWhere('code', '3950')))
                 ->orderBy('code')->get()->mapWithKeys(fn (Account $a) => [$a->id => "{$a->code} — {$a->name}"]))
             ->required()->searchable();
     }

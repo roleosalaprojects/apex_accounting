@@ -126,3 +126,16 @@ it('works the loans inbox from the screen, one by one and in bulk', function () 
     expect(HrmsLoanEvent::query()->where('status', 'imported')->count())->toBe(3)
         ->and(JournalEntry::query()->count())->toBe(3);
 });
+
+it('books a loan that was part-repaid before Charlie knew it at what was still owed', function () {
+    pushLoan($this, loanReleasedPayload($this->company->id, ['principal' => 12_000_00, 'opening_repaid' => 12_000_00]))->assertStatus(422);
+    pushLoan($this, loanReleasedPayload($this->company->id, ['principal' => 12_000_00, 'opening_repaid' => 3_000_00]))->assertCreated();
+    $release = HrmsLoanEvent::query()->sole();
+    $equity = account($this->company, '3950')->id;
+
+    $draft = app(ImportHrmsLoanEvent::class)->handle($release, $equity, $this->client);
+
+    expect($release->amount)->toBe(12_000_00)
+        ->and($draft->lines->firstWhere('account_id', account($this->company, '1250')->id)->debit->minor)->toBe(9_000_00)
+        ->and($draft->lines->firstWhere('account_id', $equity)->credit->minor)->toBe(9_000_00);
+});
