@@ -26,9 +26,9 @@ class AppServiceProvider extends ServiceProvider
         Passport::tokensCan([
             'je:post' => 'Post journal entries',
             'invoice:post' => 'Post invoices',
-            'pos:post' => 'Post POS sales / Z-readings',
-            'hrms:post' => 'Post HRMS payroll',
-            'reports:read' => 'Read reports',
+            'pos:post' => 'Send POS Z-readings to the inbox',
+            'hrms:post' => 'Send HRMS payroll and expense claims to the inbox',
+            'reports:read' => 'Read reports and the chart of accounts',
         ]);
 
         // Login history + failed-attempt log (§13). The RecordLoginEvent listener

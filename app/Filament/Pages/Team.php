@@ -56,7 +56,7 @@ class Team extends Page
         /** @var Company $company */
         $company = Filament::getTenant();
 
-        return $company->users()->orderBy('name')->get();
+        return $company->users()->where('is_integration', false)->orderBy('name')->get();
     }
 
     protected function getHeaderActions(): array

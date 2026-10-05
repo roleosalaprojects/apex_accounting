@@ -28,6 +28,7 @@ use Spatie\Permission\PermissionRegistrar;
 use Spatie\Permission\Traits\HasRoles;
 
 /**
+ * @property bool $is_integration
  * @property string|null $app_authentication_secret
  * @property array<int, string>|null $app_authentication_recovery_codes
  */
@@ -47,6 +48,9 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
      */
     private array $companyPermissionCache = [];
 
+    /** @var array<string, mixed> */
+    protected $attributes = ['is_integration' => false];
+
     /**
      * @return array<string, string>
      */
@@ -55,6 +59,7 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'is_integration' => 'boolean',
             'app_authentication_secret' => 'encrypted',
             'app_authentication_recovery_codes' => 'encrypted:array',
         ];
@@ -184,7 +189,7 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
 
     public function canAccessPanel(Panel $panel): bool
     {
-        return $this->companies()->exists();
+        return ! $this->is_integration && $this->companies()->exists();
     }
 
     /**

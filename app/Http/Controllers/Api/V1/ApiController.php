@@ -11,6 +11,8 @@ use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Laravel\Passport\AccessToken;
 
 abstract class ApiController extends Controller
 {
@@ -27,6 +29,12 @@ abstract class ApiController extends Controller
             throw new HttpResponseException(
                 new JsonResponse(['message' => 'You do not belong to this company.'], 403)
             );
+        }
+
+        $token = $user->token();
+        $tokenId = $token instanceof AccessToken ? $token->oauth_access_token_id : null;
+        if ($tokenId !== null) {
+            DB::table('oauth_access_tokens')->where('id', $tokenId)->update(['last_used_at' => now()]);
         }
 
         $company = Company::query()->withoutGlobalScopes()->findOrFail($companyId);
