@@ -34,10 +34,9 @@ final class StatementOfAccount
             ->whereDate('customer_payments.payment_date', '<=', $asOf)
             ->selectRaw("customer_payments.payment_date as date, customer_payments.number, 'Payment' as type, 0 as charge, payment_applications.amount as credit")->get();
 
-        $creditMemos = $this->creditMemoApplications($customer)
-            ->whereDate('credit_memos.memo_date', '>=', $from)
-            ->whereDate('credit_memos.memo_date', '<=', $asOf)
-            ->selectRaw("credit_memos.memo_date as date, credit_memos.number, 'Credit memo' as type, 0 as charge, credit_memo_applications.amount as credit")->get();
+        $creditMemos = $this->creditMemos($customer)
+            ->whereDate('memo_date', '>=', $from)->whereDate('memo_date', '<=', $asOf)
+            ->selectRaw("memo_date as date, number, 'Credit memo' as type, 0 as charge, total as credit")->get();
 
         $entries = $invoices->concat($payments)->concat($creditMemos)->sortBy('date')->values();
 
@@ -62,7 +61,7 @@ final class StatementOfAccount
     {
         $charges = (int) $this->invoices($customer)->whereDate('invoice_date', '<', $from)->sum('total');
         $paid = (int) $this->paymentApplications($customer)->whereDate('customer_payments.payment_date', '<', $from)->sum('payment_applications.amount');
-        $credited = (int) $this->creditMemoApplications($customer)->whereDate('credit_memos.memo_date', '<', $from)->sum('credit_memo_applications.amount');
+        $credited = (int) $this->creditMemos($customer)->whereDate('memo_date', '<', $from)->sum('total');
 
         return $charges - $paid - $credited;
     }
@@ -83,12 +82,11 @@ final class StatementOfAccount
             ->where('customer_payments.status', 'posted');
     }
 
-    private function creditMemoApplications(Customer $customer): Builder
+    /** Credit memos count in full when posted — they credit the customer's account whether or not applied yet. */
+    private function creditMemos(Customer $customer): Builder
     {
-        return DB::table('credit_memo_applications')
-            ->join('credit_memos', 'credit_memo_applications.credit_memo_id', '=', 'credit_memos.id')
-            ->where('credit_memos.company_id', $customer->company_id)
-            ->where('credit_memos.customer_id', $customer->id)
-            ->whereIn('credit_memos.status', ['posted', 'applied']);
+        return DB::table('credit_memos')
+            ->where('company_id', $customer->company_id)->where('customer_id', $customer->id)
+            ->whereIn('status', ['posted', 'applied']);
     }
 }

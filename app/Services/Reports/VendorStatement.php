@@ -34,10 +34,9 @@ final class VendorStatement
             ->whereDate('vendor_payments.payment_date', '<=', $asOf)
             ->selectRaw("vendor_payments.payment_date as date, vendor_payments.number, 'Payment' as type, 0 as charge, bill_applications.amount as credit")->get();
 
-        $debitMemos = $this->debitMemoApplications($vendor)
-            ->whereDate('debit_memos.memo_date', '>=', $from)
-            ->whereDate('debit_memos.memo_date', '<=', $asOf)
-            ->selectRaw("debit_memos.memo_date as date, debit_memos.number, 'Debit memo' as type, 0 as charge, debit_memo_applications.amount as credit")->get();
+        $debitMemos = $this->debitMemos($vendor)
+            ->whereDate('memo_date', '>=', $from)->whereDate('memo_date', '<=', $asOf)
+            ->selectRaw("memo_date as date, number, 'Debit memo' as type, 0 as charge, total as credit")->get();
 
         $entries = $bills->concat($payments)->concat($debitMemos)->sortBy('date')->values();
 
@@ -62,7 +61,7 @@ final class VendorStatement
     {
         $charges = (int) $this->bills($vendor)->whereDate('bill_date', '<', $from)->sum('total');
         $paid = (int) $this->paymentApplications($vendor)->whereDate('vendor_payments.payment_date', '<', $from)->sum('bill_applications.amount');
-        $credited = (int) $this->debitMemoApplications($vendor)->whereDate('debit_memos.memo_date', '<', $from)->sum('debit_memo_applications.amount');
+        $credited = (int) $this->debitMemos($vendor)->whereDate('memo_date', '<', $from)->sum('total');
 
         return $charges - $paid - $credited;
     }
@@ -83,12 +82,11 @@ final class VendorStatement
             ->where('vendor_payments.status', 'posted');
     }
 
-    private function debitMemoApplications(Vendor $vendor): Builder
+    /** Debit memos count in full when posted — they reduce what we owe whether or not applied yet. */
+    private function debitMemos(Vendor $vendor): Builder
     {
-        return DB::table('debit_memo_applications')
-            ->join('debit_memos', 'debit_memo_applications.debit_memo_id', '=', 'debit_memos.id')
-            ->where('debit_memos.company_id', $vendor->company_id)
-            ->where('debit_memos.vendor_id', $vendor->id)
-            ->whereIn('debit_memos.status', ['posted', 'applied']);
+        return DB::table('debit_memos')
+            ->where('company_id', $vendor->company_id)->where('vendor_id', $vendor->id)
+            ->whereIn('status', ['posted', 'applied']);
     }
 }
