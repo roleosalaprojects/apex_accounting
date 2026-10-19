@@ -6,6 +6,7 @@ namespace App\Filament\Resources\Bills;
 
 use App\Enums\InvoiceStatus;
 use App\Filament\Resources\Bills\Pages\CreateBill;
+use App\Filament\Resources\Bills\Pages\EditBill;
 use App\Filament\Resources\Bills\Pages\ListBills;
 use App\Filament\Resources\Bills\Pages\ViewBill;
 use App\Filament\Resources\Bills\Schemas\BillForm;
@@ -49,11 +50,6 @@ class BillResource extends Resource
         return BillsTable::configure($table);
     }
 
-    public static function canEdit(Model $record): bool
-    {
-        return false;
-    }
-
     public static function canDelete(Model $record): bool
     {
         return false;
@@ -88,6 +84,7 @@ class BillResource extends Resource
             'index' => ListBills::route('/'),
             'create' => CreateBill::route('/create'),
             'view' => ViewBill::route('/{record}'),
+            'edit' => EditBill::route('/{record}/edit'),
         ];
     }
 }

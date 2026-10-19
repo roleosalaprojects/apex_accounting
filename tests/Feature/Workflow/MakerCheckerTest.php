@@ -5,14 +5,19 @@ declare(strict_types=1);
 use App\Actions\Payables\PostDraftBill;
 use App\Actions\Receivables\PostDraftInvoice;
 use App\Actions\Receivables\RejectDraftInvoice;
+use App\Actions\Receivables\UpdateDraftInvoice;
+use App\Data\Receivables\InvoiceData;
 use App\Enums\CompanyRole;
 use App\Enums\InvoiceStatus;
+use App\Enums\PricingMode;
 use App\Enums\VatBucket;
 use App\Exceptions\Ledger\UnapprovedDocumentException;
 use App\Filament\Resources\Bills\Pages\CreateBill;
+use App\Filament\Resources\Bills\Pages\EditBill;
 use App\Filament\Resources\Bills\Pages\ViewBill;
 use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Filament\Resources\Invoices\Pages\CreateInvoice;
+use App\Filament\Resources\Invoices\Pages\EditInvoice;
 use App\Filament\Resources\Invoices\Pages\ViewInvoice;
 use App\Models\Bill;
 use App\Models\Customer;
@@ -150,4 +155,48 @@ it('works the same way for bills', function () {
     expect($posted->status)->toBe(InvoiceStatus::Posted)
         ->and($posted->number)->toBe('BILL-2026-000001')
         ->and($posted->journalEntry->lines->firstWhere('account_id', account($this->company, '1410')->id)->debit->minor)->toBe(6_000_00);
+});
+
+it('lets the maker or a poster change a draft until it is approved, and nobody afterwards', function () {
+    signIn($this, $this->bookkeeper);
+    Livewire::test(CreateInvoice::class)->fillForm(draftInvoiceForm($this))->call('create')->assertHasNoFormErrors();
+    $draft = Invoice::query()->sole();
+    expect($draft->total->minor)->toBe(14_500_00);
+
+    $form = draftInvoiceForm($this);
+    $form['lines'][0]['qty'] = '12';
+    $form['lines'][] = ['description' => 'Delivery', 'qty' => '1', 'unit_price' => '500', 'tax_code_id' => $this->exempt, 'income_account_id' => account($this->company, '4100')->id];
+    Livewire::test(EditInvoice::class, ['record' => $draft->getRouteKey()])
+        ->assertFormSet(['customer_id' => $this->customer->id, 'pricing_mode' => PricingMode::VatInclusive])
+        ->fillForm($form)->call('save')->assertHasNoFormErrors();
+
+    $draft->refresh();
+    expect($draft->total->minor)->toBe(12 * 1_450_00 + 500_00)
+        ->and($draft->lines()->count())->toBe(2)
+        ->and($draft->status)->toBe(InvoiceStatus::Draft)
+        ->and($draft->number)->toBeNull();
+
+    // Another bookkeeper did not make it and may not touch it; the owner may.
+    signIn($this, makeUserWithRole($this->company, CompanyRole::Bookkeeper));
+    Livewire::test(EditInvoice::class, ['record' => $draft->getRouteKey()])->assertForbidden();
+    signIn($this, $this->owner);
+    Livewire::test(EditInvoice::class, ['record' => $draft->getRouteKey()])->assertOk();
+
+    app(PostDraftInvoice::class)->handle($draft, $this->owner);
+    Livewire::test(EditInvoice::class, ['record' => $draft->getRouteKey()])->assertForbidden();
+    expect(fn () => app(UpdateDraftInvoice::class)->handle($draft->fresh(), InvoiceData::from(draftInvoiceForm($this) + ['company_id' => $this->company->id]), $this->owner))
+        ->toThrow(RuntimeException::class, 'draft');
+
+    // Bills work the same way.
+    signIn($this, $this->bookkeeper);
+    $billForm = [
+        'vendor_id' => $this->vendor->id, 'bill_date' => '2026-06-05', 'pricing_mode' => 'vat_inclusive',
+        'lines' => [['description' => 'Office rent', 'qty' => '1', 'unit_price' => '56000', 'tax_code_id' => $this->vat12,
+            'vat_bucket' => VatBucket::Common->value, 'expense_or_asset_account_id' => account($this->company, '6100')->id]],
+    ];
+    Livewire::test(CreateBill::class)->fillForm($billForm)->call('create')->assertHasNoFormErrors();
+    $bill = Bill::query()->sole();
+    $billForm['lines'][0]['unit_price'] = '44800';
+    Livewire::test(EditBill::class, ['record' => $bill->getRouteKey()])->fillForm($billForm)->call('save')->assertHasNoFormErrors();
+    expect($bill->fresh()->total->minor)->toBe(44_800_00)->and($bill->fresh()->input_vat->minor)->toBe(4_800_00);
 });

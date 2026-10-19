@@ -20,6 +20,7 @@ use App\Models\User;
 use App\Services\Mail\DocumentMailer;
 use App\Services\Printing\PrintInvoice;
 use Filament\Actions\Action;
+use Filament\Actions\EditAction;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
@@ -41,6 +42,8 @@ class ViewInvoice extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            EditAction::make()->label('Change draft')->icon('heroicon-o-pencil-square')
+                ->visible(fn (): bool => $this->record->status === InvoiceStatus::Draft),
             ApprovalActions::post('invoice', fn (Invoice $draft, User $user): Invoice => app(PostDraftInvoice::class)->handle($draft, $user)),
             ApprovalActions::reject('invoice', fn (Invoice $draft, string $reason, User $user) => app(RejectDraftInvoice::class)->handle($draft, $reason, $user), InvoiceResource::getUrl('index')),
             EmailAction::make('email', 'Email',

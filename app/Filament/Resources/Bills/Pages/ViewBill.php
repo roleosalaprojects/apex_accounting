@@ -18,6 +18,7 @@ use App\Filament\Support\VoidAction;
 use App\Models\Bill;
 use App\Models\User;
 use Filament\Actions\Action;
+use Filament\Actions\EditAction;
 use Filament\Resources\Pages\ViewRecord;
 
 class ViewBill extends ViewRecord
@@ -34,6 +35,8 @@ class ViewBill extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            EditAction::make()->label('Change draft')->icon('heroicon-o-pencil-square')
+                ->visible(fn (): bool => $this->record->status === InvoiceStatus::Draft),
             ApprovalActions::post('bill', fn (Bill $draft, User $user): Bill => app(PostDraftBill::class)->handle($draft, $user)),
             ApprovalActions::reject('bill', fn (Bill $draft, string $reason, User $user) => app(RejectDraftBill::class)->handle($draft, $reason, $user), BillResource::getUrl('index')),
             PayBillAction::make(),

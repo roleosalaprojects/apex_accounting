@@ -6,6 +6,7 @@ namespace App\Filament\Resources\Invoices;
 
 use App\Enums\InvoiceStatus;
 use App\Filament\Resources\Invoices\Pages\CreateInvoice;
+use App\Filament\Resources\Invoices\Pages\EditInvoice;
 use App\Filament\Resources\Invoices\Pages\ListInvoices;
 use App\Filament\Resources\Invoices\Pages\ViewInvoice;
 use App\Filament\Resources\Invoices\Schemas\InvoiceForm;
@@ -26,7 +27,8 @@ use Illuminate\Support\Facades\Auth;
 
 /**
  * Invoices are issued through PostInvoice via the custom Create page (§2 — all
- * writes go through Actions). Posted invoices are immutable: no edit/delete.
+ * writes go through Actions). Drafts can be changed until approved;
+ * posted invoices are immutable: no edit/delete.
  */
 class InvoiceResource extends Resource
 {
@@ -47,11 +49,6 @@ class InvoiceResource extends Resource
     public static function table(Table $table): Table
     {
         return InvoicesTable::configure($table);
-    }
-
-    public static function canEdit(Model $record): bool
-    {
-        return false;
     }
 
     public static function canDelete(Model $record): bool
@@ -88,6 +85,7 @@ class InvoiceResource extends Resource
             'index' => ListInvoices::route('/'),
             'create' => CreateInvoice::route('/create'),
             'view' => ViewInvoice::route('/{record}'),
+            'edit' => EditInvoice::route('/{record}/edit'),
         ];
     }
 }

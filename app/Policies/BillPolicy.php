@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Policies;
 
+use App\Enums\InvoiceStatus;
 use App\Models\Bill;
 use App\Models\User;
 use App\Support\Rbac\RbacRegistry;
+use Illuminate\Database\Eloquent\Model;
 
 /**
  * Anyone who manages bills may draft one; posting it — straight away, or
@@ -17,6 +19,14 @@ final class BillPolicy extends PermissionPolicy
     protected array $viewPermissions = [RbacRegistry::BILL_MANAGE, RbacRegistry::BILL_POST, RbacRegistry::BILL_PAY, RbacRegistry::PAYMENT_PAY];
 
     protected array $createPermissions = [RbacRegistry::BILL_MANAGE];
+
+    /** Change a draft before approval: the maker, or anyone who could post it. */
+    public function update(User $user, Model $record): bool
+    {
+        return $record instanceof Bill && $record->status === InvoiceStatus::Draft
+            && ($this->allowsAll($user, [RbacRegistry::BILL_POST], $record)
+                || ($record->created_by === $user->id && $this->allowsAll($user, [RbacRegistry::BILL_MANAGE], $record)));
+    }
 
     /** Post a new bill outright, or approve and post a draft. */
     public function post(User $user, Bill $bill): bool

@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Policies;
 
+use App\Enums\InvoiceStatus;
 use App\Models\Invoice;
 use App\Models\User;
 use App\Support\Rbac\RbacRegistry;
+use Illuminate\Database\Eloquent\Model;
 
 /**
  * Anyone who manages invoices may draft one; posting it — straight away, or
@@ -18,6 +20,14 @@ final class InvoicePolicy extends PermissionPolicy
     protected array $viewPermissions = [RbacRegistry::INVOICE_MANAGE, RbacRegistry::INVOICE_POST, RbacRegistry::INVOICE_VOID, RbacRegistry::PAYMENT_RECEIVE];
 
     protected array $createPermissions = [RbacRegistry::INVOICE_MANAGE];
+
+    /** Change a draft before approval: the maker, or anyone who could post it. */
+    public function update(User $user, Model $record): bool
+    {
+        return $record instanceof Invoice && $record->status === InvoiceStatus::Draft
+            && ($this->allowsAll($user, [RbacRegistry::INVOICE_POST], $record)
+                || ($record->created_by === $user->id && $this->allowsAll($user, [RbacRegistry::INVOICE_MANAGE], $record)));
+    }
 
     /** Post a new invoice outright, or approve and post a draft. */
     public function post(User $user, Invoice $invoice): bool
