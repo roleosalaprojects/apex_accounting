@@ -8,13 +8,15 @@ use App\Enums\InvoiceStatus;
 use App\Models\Bill;
 use App\Models\Invoice;
 use App\Support\Currencies;
+use Illuminate\Database\Eloquent\Model;
 use Throwable;
 
 /**
  * Unrealized FX revaluation working paper (§17): open foreign receivables and
  * payables restated from their booked (issue-rate) PHP to the period-end rate,
- * showing the unrealized gain/(loss). This is a working paper only — it does not
- * post, so it never disturbs the sub-ledger that realized settlement works from.
+ * showing the unrealized gain/(loss). The paper itself posts nothing; PostFxRevaluation
+ * books it as an auto-reversing entry, so the sub-ledger that realized settlement
+ * works from is never disturbed.
  */
 final class FxRevaluationReport
 {
@@ -36,7 +38,7 @@ final class FxRevaluationReport
             ->get();
 
         foreach ($invoices as $invoice) {
-            $row = $this->revalue('AR', $companyId, $asOf, $invoice->outstanding(), (float) $invoice->exchange_rate, $invoice->currency_code, (string) $invoice->number, $invoice->customer?->name);
+            $row = $this->revalue('AR', $companyId, $asOf, $invoice->outstanding(), (float) $invoice->exchange_rate, $invoice->currency_code, (string) $invoice->number, $invoice->customer?->name, $invoice->customer);
             if ($row !== null) {
                 $rows[] = $row;
                 $totalUnrealized += (int) $row['unrealized'];
@@ -51,7 +53,7 @@ final class FxRevaluationReport
             ->get();
 
         foreach ($bills as $bill) {
-            $row = $this->revalue('AP', $companyId, $asOf, $bill->outstanding(), (float) $bill->exchange_rate, $bill->currency_code, (string) $bill->number, $bill->vendor?->name);
+            $row = $this->revalue('AP', $companyId, $asOf, $bill->outstanding(), (float) $bill->exchange_rate, $bill->currency_code, (string) $bill->number, $bill->vendor?->name, $bill->vendor);
             if ($row !== null) {
                 $rows[] = $row;
                 $totalUnrealized += (int) $row['unrealized'];
@@ -64,7 +66,7 @@ final class FxRevaluationReport
     /**
      * @return array<string, mixed>|null
      */
-    private function revalue(string $type, int $companyId, string $asOf, int $booked, float $issueRate, string $currency, string $number, ?string $party): ?array
+    private function revalue(string $type, int $companyId, string $asOf, int $booked, float $issueRate, string $currency, string $number, ?string $party, ?Model $partner): ?array
     {
         if ($booked <= 0 || $issueRate <= 0.0) {
             return null;
@@ -91,6 +93,8 @@ final class FxRevaluationReport
             'booked' => $booked,
             'revalued' => $revalued,
             'unrealized' => $unrealized,
+            'partner_type' => $partner?->getMorphClass(),
+            'partner_id' => $partner?->getKey(),
         ];
     }
 }
