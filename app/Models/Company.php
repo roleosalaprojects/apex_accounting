@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $email
  * @property string|null $address
  * @property bool $require_approval
+ * @property list<string>|null $mfa_required_roles
  * @property bool $block_negative_inventory
  * @property string $currency_code
  * @property bool $is_active
@@ -38,6 +39,7 @@ final class Company extends Model
             'taxpayer_type' => TaxpayerType::class,
             'fiscal_year_start_month' => 'integer',
             'require_approval' => 'boolean',
+            'mfa_required_roles' => 'array',
             'block_negative_inventory' => 'boolean',
             'is_active' => 'boolean',
         ];

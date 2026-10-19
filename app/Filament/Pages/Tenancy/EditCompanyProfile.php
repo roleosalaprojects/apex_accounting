@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Filament\Pages\Tenancy;
 
 use App\Actions\Admin\ExportCompanyData;
+use App\Enums\CompanyRole;
 use App\Enums\TaxpayerType;
 use App\Models\Company;
 use App\Models\User;
 use App\Support\Rbac\RbacRegistry;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -51,6 +53,12 @@ class EditCompanyProfile extends EditTenantProfile
                     ->helperText('Drafts must be approved by an Owner or Accountant before they post.'),
                 Toggle::make('block_negative_inventory')
                     ->label('Block negative inventory'),
+                CheckboxList::make('mfa_required_roles')
+                    ->label('Roles that must sign in with an authenticator app')
+                    ->options(collect(CompanyRole::cases())->mapWithKeys(fn (CompanyRole $r): array => [$r->value => ucfirst($r->value)])->all())
+                    ->columns(5)
+                    ->helperText('Members with these roles are taken to the 2FA set-up page until they have an app enrolled.')
+                    ->columnSpanFull(),
             ]);
     }
 

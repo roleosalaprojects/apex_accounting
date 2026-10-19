@@ -6,6 +6,7 @@ namespace App\Providers\Filament;
 
 use App\Filament\Pages\Tenancy\EditCompanyProfile;
 use App\Filament\Pages\Tenancy\RegisterCompany;
+use App\Http\Middleware\EnsureRoleHasMfa;
 use App\Http\Middleware\SetCompanyContextFromTenant;
 use App\Models\Company;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
@@ -48,11 +49,14 @@ class AdminPanelProvider extends PanelProvider
             ->path('admin')
             ->viteTheme('resources/css/filament/admin/theme.css')
             ->login()
-            // Each user may turn on an authenticator app (with recovery codes) from their profile.
+            // Each user may turn on an authenticator app (with recovery codes) from their
+            // profile; Company settings can make it mandatory for chosen roles, which the
+            // role-aware middleware enforces instead of Filament's all-or-nothing one.
             ->profile()
             ->multiFactorAuthentication([
                 AppAuthentication::make()->recoverable()->regenerableRecoveryCodes(),
-            ])
+            ], isRequired: true)
+            ->multiFactorAuthenticationRequiredMiddlewareName(EnsureRoleHasMfa::class)
             // Every resource model must have a policy (app/Policies); a missing
             // one throws instead of silently allowing every company member.
             ->strictAuthorization()

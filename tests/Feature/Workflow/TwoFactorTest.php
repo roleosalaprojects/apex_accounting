@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Enums\CompanyRole;
+use App\Filament\Pages\Dashboard;
 use App\Models\User;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Auth\Pages\EditProfile;
@@ -72,4 +73,23 @@ it('offers the authenticator set-up on the profile page', function () {
     Filament::setTenant($this->company);
 
     Livewire::test(EditProfile::class)->assertOk()->assertSee('Authenticator app');
+});
+
+it('sends members of a role the company marked as 2FA-required to the set-up page until they enrol', function () {
+    $this->company->update(['mfa_required_roles' => [CompanyRole::Owner->value]]);
+    $bookkeeper = makeUserWithRole($this->company, CompanyRole::Bookkeeper);
+    $dashboard = Dashboard::getUrl(tenant: $this->company);
+    $setUp = route('filament.admin.auth.multi-factor-authentication.set-up-required');
+
+    // Each visit on its own session: AuthenticateSession would otherwise treat a switch of user as a logout.
+    $this->actingAs($bookkeeper)->get($dashboard)->assertOk();
+    $this->flushSession()->actingAs($this->owner->fresh())->get($dashboard)->assertRedirect($setUp);
+    $this->flushSession()->actingAs($this->owner->fresh())->get($setUp)->assertOk();
+
+    $this->owner->saveAppAuthenticationSecret('JBSWY3DPEHPK3PXP');
+    $this->flushSession()->actingAs($this->owner->fresh())->get($dashboard)->assertOk();
+
+    $this->company->update(['mfa_required_roles' => []]);
+    $this->owner->saveAppAuthenticationSecret(null);
+    $this->flushSession()->actingAs($this->owner->fresh())->get($dashboard)->assertOk();
 });
