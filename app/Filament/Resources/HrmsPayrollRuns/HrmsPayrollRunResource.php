@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\HrmsPayrollRuns;
 
-use App\Enums\HrmsPayrollRunStatus;
+use App\Enums\HrmsInboxStatus;
 use App\Filament\Resources\HrmsPayrollRuns\Pages\ListHrmsPayrollRuns;
 use App\Filament\Resources\HrmsPayrollRuns\Tables\HrmsPayrollRunsTable;
 use App\Models\HrmsPayrollRun;
@@ -38,8 +38,8 @@ class HrmsPayrollRunResource extends Resource
     public static function getNavigationBadge(): ?string
     {
         $pending = HrmsPayrollRun::query()
-            ->where(fn ($query) => $query->where('status', HrmsPayrollRunStatus::Pending->value)->orWhere('payment_status', 'pending'))
-            ->where('status', '!=', HrmsPayrollRunStatus::Superseded->value)
+            ->where(fn ($query) => $query->where('status', HrmsInboxStatus::Pending->value)
+                ->orWhere(fn ($query) => $query->where('status', HrmsInboxStatus::Imported->value)->where('payment_status', 'pending')))
             ->count();
 
         return $pending > 0 ? (string) $pending : null;

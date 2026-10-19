@@ -7,6 +7,7 @@ namespace App\Filament\Resources\PosZReadings\Tables;
 use App\Actions\Integration\ImportPosZReading;
 use App\Enums\PosZReadingStatus;
 use App\Filament\Support\InboxBulk;
+use App\Filament\Support\InboxTable;
 use App\Models\PosZReading;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
@@ -73,16 +74,8 @@ class PosZReadingsTable
                             Notification::make()->danger()->title('Could not import')->body($e->getMessage())->send();
                         }
                     }),
-                Action::make('dismiss')
-                    ->label('Dismiss')->icon('heroicon-o-eye-slash')->color('gray')
-                    ->authorize('import')
-                    ->visible(fn (PosZReading $r): bool => $r->isPending())
-                    ->action(fn (PosZReading $record) => $record->update(['status' => PosZReadingStatus::Dismissed])),
-                Action::make('restore')
-                    ->label('Restore')->icon('heroicon-o-arrow-uturn-left')->color('warning')
-                    ->authorize('import')
-                    ->visible(fn (PosZReading $r): bool => $r->status === PosZReadingStatus::Dismissed)
-                    ->action(fn (PosZReading $record) => $record->update(['status' => PosZReadingStatus::Pending])),
+                InboxTable::dismissAction(PosZReadingStatus::Pending, PosZReadingStatus::Dismissed),
+                InboxTable::restoreAction(PosZReadingStatus::Dismissed, PosZReadingStatus::Pending),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([

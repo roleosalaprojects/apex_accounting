@@ -49,7 +49,7 @@ final class HrmsPayrollMapper
             $code = $row['code'] ?? null;
             $departmentId = $code === null ? null : ($departments[$code] ?? null);
             $suffix = $code === null ? '' : " — {$code}";
-            $breakdown = (array) $row['breakdown'];
+            $breakdown = (array) ($row['breakdown'] ?? []);
 
             foreach (self::EARNINGS as $key => $label) {
                 $amount = (int) ($breakdown['earnings'][$key] ?? 0);
@@ -73,8 +73,8 @@ final class HrmsPayrollMapper
             }
         }
 
-        $deductions = (array) $run->breakdown['employee_deductions'];
-        $employer = (array) $run->breakdown['employer_contributions'];
+        $deductions = (array) ($run->breakdown['employee_deductions'] ?? []);
+        $employer = (array) ($run->breakdown['employer_contributions'] ?? []);
         $loans = (array) ($deductions['loan_repayments'] ?? []);
         $n = fn (array $from, string $key): int => (int) ($from[$key] ?? 0);
 
@@ -91,7 +91,7 @@ final class HrmsPayrollMapper
             ['employee_advances', $n($loans, 'company_loans'), 'Company loan repayments'],
             ['employee_advances', $n($deductions, 'arrears_collected'), 'Arrears collected from earlier payslips'],
             ['other_deductions', $n($deductions, 'other'), 'Other payroll deductions'],
-            ['net_pay_payable', (int) $run->amounts['net_pay'], 'Net pay'],
+            ['net_pay_payable', (int) ($run->amounts['net_pay'] ?? 0), 'Net pay'],
         ];
         foreach ($credits as [$key, $amount, $memo]) {
             if ($amount > 0) {

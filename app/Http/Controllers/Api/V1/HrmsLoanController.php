@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
-use App\Enums\HrmsPayrollRunStatus;
+use App\Enums\HrmsInboxStatus;
 use App\Models\HrmsLoanEvent;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -104,7 +104,7 @@ final class HrmsLoanController extends ApiController
                 'monthly_amortization' => $validated['monthly_amortization'] ?? null,
                 'remarks' => $validated['remarks'] ?? null,
             ], fn (mixed $value): bool => $value !== null),
-            'status' => HrmsPayrollRunStatus::Pending,
+            'status' => HrmsInboxStatus::Pending,
             'created_by' => $user->id,
         ])->save();
 

@@ -7,6 +7,7 @@ namespace App\Actions\Integration;
 use App\Actions\Ledger\CreateDraftJournalEntry;
 use App\Data\Ledger\JournalEntryData;
 use App\Data\Ledger\JournalLineData;
+use App\Enums\HrmsInboxStatus;
 use App\Models\HrmsExpenseClaim;
 use App\Models\JournalEntry;
 use App\Models\User;
@@ -32,6 +33,9 @@ final class ImportHrmsExpenseClaimPayment
         return DB::transaction(function () use ($claim, $bankAccountId, $actor): JournalEntry {
             if ($claim->payment === null || $claim->payment_status !== 'pending') {
                 throw new RuntimeException('This claim has no reimbursement waiting to be imported.');
+            }
+            if ($claim->status !== HrmsInboxStatus::Imported) {
+                throw new RuntimeException('Import the claim itself first, so the reimbursement is owed before it is paid.');
             }
 
             $amount = (int) $claim->payment['amount'];

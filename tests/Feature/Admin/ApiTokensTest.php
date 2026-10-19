@@ -9,6 +9,7 @@ use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Laravel\Passport\Passport;
 use Laravel\Passport\Token;
 use Livewire\Livewire;
 
@@ -42,6 +43,7 @@ it('creates a token that is shown once and works against the API with only its p
         ->and($token->scopes)->toBe(['hrms:post'])
         ->and($token->user_id)->toBe($integration->id)
         ->and((int) round(now()->diffInDays($token->expires_at)))->toBeGreaterThan(700)
+        ->and(Passport::$personalAccessTokensExpireIn)->toBeNull()   // the chosen life did not leak into process state
         ->and($integration->roleIn($this->company->id))->toBe(CompanyRole::Accountant)
         ->and($integration->canAccessPanel(Filament::getPanel('admin')))->toBeFalse();
 

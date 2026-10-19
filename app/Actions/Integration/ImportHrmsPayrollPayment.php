@@ -7,6 +7,7 @@ namespace App\Actions\Integration;
 use App\Actions\Ledger\CreateDraftJournalEntry;
 use App\Data\Ledger\JournalEntryData;
 use App\Data\Ledger\JournalLineData;
+use App\Enums\HrmsInboxStatus;
 use App\Models\HrmsPayrollRun;
 use App\Models\JournalEntry;
 use App\Models\User;
@@ -32,6 +33,9 @@ final class ImportHrmsPayrollPayment
         return DB::transaction(function () use ($run, $bankAccountId, $actor): JournalEntry {
             if ($run->payment === null || $run->payment_status !== 'pending') {
                 throw new RuntimeException('This run has no payment waiting to be imported.');
+            }
+            if ($run->status !== HrmsInboxStatus::Imported) {
+                throw new RuntimeException('Import the payroll run itself first, so the net pay is owed before it is paid.');
             }
 
             $draft = $this->createDraft->handle(new JournalEntryData(

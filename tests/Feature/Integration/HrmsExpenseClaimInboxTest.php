@@ -7,7 +7,7 @@ use App\Actions\Integration\ImportHrmsExpenseClaimPayment;
 use App\Actions\Ledger\PostDraftJournalEntry;
 use App\Actions\Ledger\ReverseJournalEntry;
 use App\Enums\CompanyRole;
-use App\Enums\HrmsPayrollRunStatus;
+use App\Enums\HrmsInboxStatus;
 use App\Enums\JournalStatus;
 use App\Filament\Resources\HrmsExpenseClaims\Pages\ListHrmsExpenseClaims;
 use App\Models\Department;
@@ -60,7 +60,7 @@ it('lands an approved claim in the inbox without touching the ledger, and learns
     pushClaim($this, claimPayload($this->company->id))->assertCreated()->assertJsonPath('status', 'pending_review');
 
     $claim = HrmsExpenseClaim::query()->sole();
-    expect($claim->status)->toBe(HrmsPayrollRunStatus::Pending)
+    expect($claim->status)->toBe(HrmsInboxStatus::Pending)
         ->and($claim->total)->toBe(1_850_00)
         ->and($claim->approved_on->toDateString())->toBe('2026-06-12')
         ->and($claim->employee_name)->toBe('Maria Santos')
@@ -68,7 +68,8 @@ it('lands an approved claim in the inbox without touching the ledger, and learns
         ->and(HrmsCategoryMap::query()->where('code', 'TRAVEL')->sole()->account_id)->toBeNull();
 
     pushClaim($this, claimPayload($this->company->id))->assertOk()->assertJsonPath('inbox_id', $claim->id);
-    expect(HrmsExpenseClaim::query()->count())->toBe(1);
+    pushClaim($this, claimPayload($this->company->id, ['version' => 2, 'total' => 2_000_00, 'lines' => [['amount' => 2_000_00]]]))->assertStatus(409);
+    expect(HrmsExpenseClaim::query()->count())->toBe(1)->and($claim->fresh()->total)->toBe(1_850_00);
 });
 
 it('refuses claims that do not add up, and payments for claims it has not seen', function () {
@@ -101,12 +102,17 @@ it('imports a claim as a draft: expense for the department against reimbursement
         ->and($expense->department_id)->toBe($this->ops->id)
         ->and($draft->lines->firstWhere('account_id', account($this->company, '2260')->id)->credit->minor)->toBe(1_850_00)
         ->and(HrmsCategoryMap::query()->where('code', 'TRAVEL')->sole()->account_id)->toBe($travel)
-        ->and($claim->fresh()->status)->toBe(HrmsPayrollRunStatus::Imported);
+        ->and($claim->fresh()->status)->toBe(HrmsInboxStatus::Imported);
 
     $posted = app(PostDraftJournalEntry::class)->handle($draft, makeUserWithRole($this->company, CompanyRole::Owner));
     expect($claim->fresh()->journal_entry_id)->toBe($posted->id);
 
     pushClaim($this, claimPaidPayload($this->company->id))->assertCreated();
+    $other = HrmsExpenseClaim::query()->sole();
+    $other->forceFill(['status' => HrmsInboxStatus::Dismissed])->save();
+    expect(fn () => app(ImportHrmsExpenseClaimPayment::class)->handle($other, account($this->company, '1110')->id, $this->client))
+        ->toThrow(RuntimeException::class, 'first');     // a dismissed claim was never owed
+    $other->forceFill(['status' => HrmsInboxStatus::Imported])->save();
     $payment = app(ImportHrmsExpenseClaimPayment::class)->handle($claim->fresh(), account($this->company, '1110')->id, $this->client);
     expect($payment->lines->firstWhere('account_id', account($this->company, '2260')->id)->debit->minor)->toBe(1_850_00)
         ->and($payment->lines->firstWhere('account_id', account($this->company, '1110')->id)->credit->minor)->toBe(1_850_00)
@@ -114,7 +120,7 @@ it('imports a claim as a draft: expense for the department against reimbursement
         ->and($claim->fresh()->payment_status)->toBe('imported');
 
     app(ReverseJournalEntry::class)->handle($posted, 'Wrong account');
-    expect($claim->fresh()->status)->toBe(HrmsPayrollRunStatus::Pending);
+    expect($claim->fresh()->status)->toBe(HrmsInboxStatus::Pending);
 });
 
 it('works the claims inbox from the screen, one by one and in bulk', function () {
@@ -135,9 +141,9 @@ it('works the claims inbox from the screen, one by one and in bulk', function ()
         ->callTableBulkAction('importSelected', [$second, $third])   // MEAL has no account yet
         ->assertNotified();
 
-    expect($first->fresh()->status)->toBe(HrmsPayrollRunStatus::Imported)
-        ->and($second->fresh()->status)->toBe(HrmsPayrollRunStatus::Imported)
-        ->and($third->fresh()->status)->toBe(HrmsPayrollRunStatus::Pending)
+    expect($first->fresh()->status)->toBe(HrmsInboxStatus::Imported)
+        ->and($second->fresh()->status)->toBe(HrmsInboxStatus::Imported)
+        ->and($third->fresh()->status)->toBe(HrmsInboxStatus::Pending)
         ->and(JournalEntry::query()->count())->toBe(2)
         // The department picked on the first claim is remembered for the second.
         ->and(JournalEntry::query()->with('lines')->get()->flatMap->lines->where('debit.minor', '>', 0)->pluck('department_id')->all())->toBe([$field->id, $field->id]);

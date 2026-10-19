@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
-use App\Enums\HrmsPayrollRunStatus;
+use App\Enums\HrmsInboxStatus;
 use App\Models\HrmsCategoryMap;
 use App\Models\HrmsExpenseClaim;
 use App\Models\User;
@@ -65,6 +65,10 @@ final class HrmsExpenseClaimController extends ApiController
             return $this->paid($claim, $validated['payment']);
         }
         if ($claim !== null) {
+            if ((int) ($validated['version'] ?? 1) !== $claim->version) {
+                return new JsonResponse(['message' => "Version {$claim->version} of this claim is already here; claims cannot be replaced after approval yet."], 409);
+            }
+
             return $this->staged($claim, 200);
         }
 
@@ -94,7 +98,7 @@ final class HrmsExpenseClaimController extends ApiController
                 'department_name' => $validated['department']['name'] ?? null,
                 'total' => (int) $validated['total'],
                 'lines' => array_values($validated['lines']),
-                'status' => HrmsPayrollRunStatus::Pending,
+                'status' => HrmsInboxStatus::Pending,
                 'created_by' => $user->id,
             ])->save();
 

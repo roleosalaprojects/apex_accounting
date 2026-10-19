@@ -5,15 +5,13 @@ declare(strict_types=1);
 namespace App\Filament\Resources\HrmsLoanEvents\Tables;
 
 use App\Actions\Integration\ImportHrmsLoanEvent;
-use App\Enums\AccountSubtype;
-use App\Enums\HrmsPayrollRunStatus;
+use App\Enums\HrmsInboxStatus;
 use App\Filament\Support\InboxBulk;
-use App\Models\Account;
+use App\Filament\Support\InboxTable;
 use App\Models\HrmsLoanEvent;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
-use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -45,21 +43,15 @@ class HrmsLoanEventsTable
                         : null),
                 TextColumn::make('method')->placeholder('—')
                     ->formatStateUsing(fn (string $state): string => ucfirst(str_replace('_', ' ', $state)))->toggleable(),
-                TextColumn::make('status')->badge()
-                    ->formatStateUsing(fn (HrmsPayrollRunStatus $state): string => ucfirst($state->value))
-                    ->color(fn (HrmsPayrollRunStatus $state): string => match ($state) {
-                        HrmsPayrollRunStatus::Imported => 'success',
-                        HrmsPayrollRunStatus::Pending => 'warning',
-                        HrmsPayrollRunStatus::Dismissed, HrmsPayrollRunStatus::Superseded => 'gray',
-                    }),
+                InboxTable::statusColumn(),
                 TextColumn::make('journalEntry.id')->label('Entry')->prefix('#')->placeholder('—')->toggleable(),
             ])
             ->defaultSort('event_date', 'desc')
             ->filters([
                 SelectFilter::make('status')->options([
-                    HrmsPayrollRunStatus::Pending->value => 'Pending',
-                    HrmsPayrollRunStatus::Imported->value => 'Imported',
-                    HrmsPayrollRunStatus::Dismissed->value => 'Dismissed',
+                    HrmsInboxStatus::Pending->value => 'Pending',
+                    HrmsInboxStatus::Imported->value => 'Imported',
+                    HrmsInboxStatus::Dismissed->value => 'Dismissed',
                 ]),
                 SelectFilter::make('kind')->label('Event')->options(['released' => 'Released', 'payment' => 'Repayment']),
             ])
@@ -71,7 +63,7 @@ class HrmsLoanEventsTable
                     ->modalDescription(fn (HrmsLoanEvent $e): string => $e->isRelease()
                         ? 'Creates a draft entry: Advances to Employees against the account the money was paid from.'
                         : 'Creates a draft entry: the account the money was received in against Advances to Employees.')
-                    ->schema(fn (HrmsLoanEvent $record): array => [self::accountSelect($record->isRelease() ? 'Paid from' : 'Received in', equity: $record->isRelease())])
+                    ->schema(fn (HrmsLoanEvent $record): array => [InboxTable::bankAccountSelect($record->isRelease() ? 'Paid from' : 'Received in', equity: $record->isRelease())])
                     ->visible(fn (HrmsLoanEvent $e): bool => $e->isPending())
                     ->action(function (HrmsLoanEvent $record, array $data): void {
                         try {
@@ -84,16 +76,8 @@ class HrmsLoanEventsTable
                             Notification::make()->danger()->title('Could not import')->body($e->getMessage())->send();
                         }
                     }),
-                Action::make('dismiss')
-                    ->label('Dismiss')->icon('heroicon-o-eye-slash')->color('gray')
-                    ->authorize('import')
-                    ->visible(fn (HrmsLoanEvent $e): bool => $e->isPending())
-                    ->action(fn (HrmsLoanEvent $record) => $record->update(['status' => HrmsPayrollRunStatus::Dismissed])),
-                Action::make('restore')
-                    ->label('Restore')->icon('heroicon-o-arrow-uturn-left')->color('warning')
-                    ->authorize('import')
-                    ->visible(fn (HrmsLoanEvent $e): bool => $e->status === HrmsPayrollRunStatus::Dismissed)
-                    ->action(fn (HrmsLoanEvent $record) => $record->update(['status' => HrmsPayrollRunStatus::Pending])),
+                InboxTable::dismissAction(HrmsInboxStatus::Pending, HrmsInboxStatus::Dismissed),
+                InboxTable::restoreAction(HrmsInboxStatus::Dismissed, HrmsInboxStatus::Pending),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
@@ -101,30 +85,14 @@ class HrmsLoanEventsTable
                         ->label('Import selected as drafts')->icon('heroicon-o-arrow-right-circle')->color('success')
                         ->authorize('import')
                         ->modalDescription('Each release and repayment becomes its own draft entry against the account picked here.')
-                        ->schema([self::accountSelect('Bank or cash account', equity: true)])
+                        ->schema([InboxTable::bankAccountSelect('Bank or cash account', equity: true)])
                         ->action(fn (Collection $records, array $data) => InboxBulk::run($records, 'loan event(s) imported as drafts',
                             fn (Model $e): bool => $e instanceof HrmsLoanEvent && $e->isPending(),
                             fn (Model $e) => app(ImportHrmsLoanEvent::class)->handle($e, (int) $data['account_id'], Auth::user())))
                         ->deselectRecordsAfterCompletion(),
-                    InboxBulk::dismiss(HrmsPayrollRunStatus::Pending, HrmsPayrollRunStatus::Dismissed),
-                    InboxBulk::restore(HrmsPayrollRunStatus::Dismissed, HrmsPayrollRunStatus::Pending),
+                    InboxBulk::dismiss(HrmsInboxStatus::Pending, HrmsInboxStatus::Dismissed),
+                    InboxBulk::restore(HrmsInboxStatus::Dismissed, HrmsInboxStatus::Pending),
                 ]),
             ]);
-    }
-
-    /**
-     * Bank and cash accounts; for releases also Opening Balance Equity, for
-     * loans paid out before the books started.
-     */
-    private static function accountSelect(string $label, bool $equity = false): Select
-    {
-        return Select::make('account_id')->label($label)
-            ->helperText($equity ? 'For a loan paid out before these books started, pick Opening Balance Equity.' : null)
-            ->options(fn () => Account::query()
-                ->where(fn ($query) => $query
-                    ->whereIn('subtype', [AccountSubtype::Cash->value, AccountSubtype::Bank->value])
-                    ->when($equity, fn ($query) => $query->orWhere('code', '3950')))
-                ->orderBy('code')->get()->mapWithKeys(fn (Account $a) => [$a->id => "{$a->code} — {$a->name}"]))
-            ->required()->searchable();
     }
 }

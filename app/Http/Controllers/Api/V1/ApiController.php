@@ -34,7 +34,9 @@ abstract class ApiController extends Controller
         $token = $user->token();
         $tokenId = $token instanceof AccessToken ? $token->oauth_access_token_id : null;
         if ($tokenId !== null) {
-            DB::table('oauth_access_tokens')->where('id', $tokenId)->update(['last_used_at' => now()]);
+            DB::table('oauth_access_tokens')->where('id', $tokenId)
+                ->where(fn ($query) => $query->whereNull('last_used_at')->orWhere('last_used_at', '<', now()->subMinutes(5)))
+                ->update(['last_used_at' => now()]);
         }
 
         $company = Company::query()->withoutGlobalScopes()->findOrFail($companyId);

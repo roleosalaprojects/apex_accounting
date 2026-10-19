@@ -6,7 +6,7 @@ use App\Actions\Integration\ImportHrmsLoanEvent;
 use App\Actions\Ledger\PostDraftJournalEntry;
 use App\Actions\Ledger\ReverseJournalEntry;
 use App\Enums\CompanyRole;
-use App\Enums\HrmsPayrollRunStatus;
+use App\Enums\HrmsInboxStatus;
 use App\Enums\JournalStatus;
 use App\Filament\Resources\HrmsLoanEvents\Pages\ListHrmsLoanEvents;
 use App\Models\HrmsLoanEvent;
@@ -71,7 +71,7 @@ it('stages a release and an outside payment without touching the ledger', functi
         ->and($events[1]->kind)->toBe('payment')
         ->and($events[1]->reference)->toBe('LN-2026-0007')     // carried over from the release
         ->and($events[1]->employee_code)->toBe('EMP-0007')
-        ->and($events[1]->status)->toBe(HrmsPayrollRunStatus::Pending)
+        ->and($events[1]->status)->toBe(HrmsInboxStatus::Pending)
         ->and(JournalEntry::query()->count())->toBe(0);
 });
 
@@ -94,14 +94,14 @@ it('imports a release as an advance paid out, and a payment as money back in', f
     expect($in->entry_date->toDateString())->toBe('2026-06-20')
         ->and($in->lines->firstWhere('account_id', $cash)->debit->minor)->toBe(5_000_00)
         ->and($in->lines->firstWhere('account_id', $advances)->credit->minor)->toBe(5_000_00)
-        ->and($payment->fresh()->status)->toBe(HrmsPayrollRunStatus::Imported);
+        ->and($payment->fresh()->status)->toBe(HrmsInboxStatus::Imported);
 
     expect(fn () => app(ImportHrmsLoanEvent::class)->handle($payment->fresh(), $cash, $this->client))->toThrow(RuntimeException::class);
 
     $posted = app(PostDraftJournalEntry::class)->handle($out, makeUserWithRole($this->company, CompanyRole::Owner));
     expect($release->fresh()->journal_entry_id)->toBe($posted->id);
     app(ReverseJournalEntry::class)->handle($posted, 'Wrong bank');
-    expect($release->fresh()->status)->toBe(HrmsPayrollRunStatus::Pending)->and($release->fresh()->journal_entry_id)->toBeNull();
+    expect($release->fresh()->status)->toBe(HrmsInboxStatus::Pending)->and($release->fresh()->journal_entry_id)->toBeNull();
 });
 
 it('works the loans inbox from the screen, one by one and in bulk', function () {

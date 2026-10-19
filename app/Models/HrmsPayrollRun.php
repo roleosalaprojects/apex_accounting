@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
-use App\Enums\HrmsPayrollRunStatus;
+use App\Enums\HrmsInboxStatus;
 use App\Models\Concerns\BelongsToCompany;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -28,7 +28,7 @@ use Illuminate\Support\Carbon;
  * @property array<string, int> $amounts
  * @property array<string, mixed> $breakdown
  * @property list<array<string, mixed>>|null $by_department
- * @property HrmsPayrollRunStatus $status
+ * @property HrmsInboxStatus $status
  * @property int|null $journal_entry_id
  * @property array<string, mixed>|null $payment
  * @property string|null $payment_status
@@ -52,7 +52,7 @@ final class HrmsPayrollRun extends Model
             'breakdown' => 'array',
             'by_department' => 'array',
             'payment' => 'array',
-            'status' => HrmsPayrollRunStatus::class,
+            'status' => HrmsInboxStatus::class,
             'imported_at' => 'datetime',
         ];
     }
@@ -75,7 +75,7 @@ final class HrmsPayrollRun extends Model
 
     public function isPending(): bool
     {
-        return $this->status === HrmsPayrollRunStatus::Pending;
+        return $this->status === HrmsInboxStatus::Pending;
     }
 
     /**

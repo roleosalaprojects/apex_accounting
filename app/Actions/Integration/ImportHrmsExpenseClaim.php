@@ -7,7 +7,7 @@ namespace App\Actions\Integration;
 use App\Actions\Ledger\CreateDraftJournalEntry;
 use App\Data\Ledger\JournalEntryData;
 use App\Data\Ledger\JournalLineData;
-use App\Enums\HrmsPayrollRunStatus;
+use App\Enums\HrmsInboxStatus;
 use App\Models\HrmsCategoryMap;
 use App\Models\HrmsDepartmentMap;
 use App\Models\HrmsExpenseClaim;
@@ -81,7 +81,7 @@ final class ImportHrmsExpenseClaim
             ));
 
             $claim->forceFill([
-                'status' => HrmsPayrollRunStatus::Imported,
+                'status' => HrmsInboxStatus::Imported,
                 'journal_entry_id' => $draft->id,
                 'imported_by' => $actor?->id,
                 'imported_at' => now(),

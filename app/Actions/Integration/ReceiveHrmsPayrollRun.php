@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Integration;
 
 use App\Actions\Ledger\ReverseJournalEntry;
-use App\Enums\HrmsPayrollRunStatus;
+use App\Enums\HrmsInboxStatus;
 use App\Enums\JournalStatus;
 use App\Models\HrmsDepartmentMap;
 use App\Models\HrmsPayrollRun;
@@ -31,9 +31,14 @@ final class ReceiveHrmsPayrollRun
         return DB::transaction(function () use ($companyId, $payload, $actor): HrmsPayrollRun {
             $earlier = HrmsPayrollRun::query()->withoutGlobalScopes()
                 ->where('company_id', $companyId)->where('run_id', $payload['run_id'])
-                ->where('status', '!=', HrmsPayrollRunStatus::Superseded->value)->get();
+                ->where('status', '!=', HrmsInboxStatus::Superseded->value)->get();
+            $payment = null;
             foreach ($earlier as $old) {
                 $this->supersede($old, (int) $payload['version'], $actor);
+                // The paid event is pushed once per run, so a payment matching the new net pay moves to the new version.
+                if ($old->payment !== null && (int) ($old->payment['amount'] ?? -1) === (int) ($payload['amounts']['net_pay'] ?? 0)) {
+                    $payment = $old->payment;
+                }
             }
 
             $run = new HrmsPayrollRun;
@@ -50,7 +55,9 @@ final class ReceiveHrmsPayrollRun
                 'amounts' => array_map('intval', (array) $payload['amounts']),
                 'breakdown' => $payload['breakdown'],
                 'by_department' => $payload['by_department'] ?? [],
-                'status' => HrmsPayrollRunStatus::Pending,
+                'status' => HrmsInboxStatus::Pending,
+                'payment' => $payment,
+                'payment_status' => $payment === null ? null : 'pending',
                 'created_by' => $actor?->id,
             ])->save();
 
@@ -76,7 +83,7 @@ final class ReceiveHrmsPayrollRun
             }
         }
 
-        $old->refresh()->forceFill(['status' => HrmsPayrollRunStatus::Superseded])->save();
+        $old->refresh()->forceFill(['status' => HrmsInboxStatus::Superseded])->save();
     }
 
     private function learnDepartments(HrmsPayrollRun $run): void

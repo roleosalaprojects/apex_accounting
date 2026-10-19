@@ -52,8 +52,14 @@ final class CreateApiToken
             $company->users()->attach($account->id, ['role' => CompanyRole::Accountant->value]);
             $account->syncCompanyRole($company->id, CompanyRole::Accountant);
 
+            // Passport keeps the token life in process-wide state; set it for this token only.
+            $previous = Passport::$personalAccessTokensExpireIn;
             Passport::personalAccessTokensExpireIn(new DateInterval('P'.max(1, $years).'Y'));
-            $result = $account->createToken($name, $scopes);
+            try {
+                $result = $account->createToken($name, $scopes);
+            } finally {
+                Passport::$personalAccessTokensExpireIn = $previous;
+            }
 
             $this->audit->record($company->id, 'api_token.created', $account, after: ['name' => $name, 'scopes' => $scopes]);
 

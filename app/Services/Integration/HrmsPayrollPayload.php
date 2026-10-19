@@ -14,6 +14,15 @@ namespace App\Services\Integration;
  */
 final class HrmsPayrollPayload
 {
+    /** The breakdown keys the mapper posts; anything else, or a negative, is refused. */
+    public const EARNINGS = ['basic', 'overtime', 'holiday_and_premiums', 'night_differential', 'taxable_allowances', 'non_taxable_allowances', 'output_pay', 'other_earnings'];
+
+    public const DEDUCTIONS = ['sss', 'philhealth', 'pagibig', 'withholding_tax', 'attendance_deductions', 'other', 'arrears_collected', 'deferred_deductions', 'waived_deductions'];
+
+    public const LOANS = ['company_loans', 'sss_loans', 'pagibig_loans'];
+
+    public const EMPLOYER = ['sss', 'ec', 'philhealth', 'pagibig'];
+
     private const AMOUNTS = ['gross_pay', 'employer_contributions', 'withholding_tax', 'statutory_employee', 'loan_repayments', 'attendance_deductions', 'other_deductions', 'arrears_collected', 'deferred_deductions', 'waived_deductions', 'net_pay'];
 
     /**
@@ -72,6 +81,17 @@ final class HrmsPayrollPayload
         $deductions = (array) ($breakdown['employee_deductions'] ?? []);
         $employer = (array) ($breakdown['employer_contributions'] ?? []);
         $loans = (array) ($deductions['loan_repayments'] ?? []);
+        unset($deductions['loan_repayments']);
+        foreach (['earnings' => [$earnings, self::EARNINGS], 'employee_deductions' => [$deductions, self::DEDUCTIONS], 'loan_repayments' => [$loans, self::LOANS], 'employer_contributions' => [$employer, self::EMPLOYER]] as $section => [$values, $known]) {
+            foreach ($values as $key => $value) {
+                if (! in_array($key, $known, true)) {
+                    return "{$label}: {$section}.{$key} is not a figure Apex knows how to post.";
+                }
+                if ((int) $value < 0) {
+                    return "{$label}: {$section}.{$key} is negative.";
+                }
+            }
+        }
         $d = fn (string $key): int => (int) ($deductions[$key] ?? 0);
 
         $checks = [

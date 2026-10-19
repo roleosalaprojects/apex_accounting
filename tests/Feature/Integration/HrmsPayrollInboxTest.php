@@ -7,7 +7,7 @@ use App\Actions\Integration\ImportHrmsPayrollRun;
 use App\Actions\Ledger\PostDraftJournalEntry;
 use App\Actions\Ledger\ReverseJournalEntry;
 use App\Enums\CompanyRole;
-use App\Enums\HrmsPayrollRunStatus;
+use App\Enums\HrmsInboxStatus;
 use App\Enums\JournalStatus;
 use App\Filament\Resources\HrmsPayrollRuns\Pages\ListHrmsPayrollRuns;
 use App\Filament\Resources\JournalEntries\Pages\ListJournalEntries;
@@ -91,7 +91,7 @@ it('lands an approved run in the inbox without touching the ledger, and learns i
         ->assertCreated()->assertJsonPath('status', 'pending_review')->assertJsonStructure(['inbox_id']);
 
     $run = HrmsPayrollRun::query()->sole();
-    expect($run->status)->toBe(HrmsPayrollRunStatus::Pending)
+    expect($run->status)->toBe(HrmsInboxStatus::Pending)
         ->and($run->pay_date->toDateString())->toBe('2026-06-25')
         ->and($run->amounts['net_pay'])->toBe(45_500_00)
         ->and(JournalEntry::query()->count())->toBe(0)
@@ -129,7 +129,7 @@ it('imports a run as a draft entry: expense by department, each agency and the n
     expect($draft->status)->toBe(JournalStatus::Draft)
         ->and($draft->entry_date->toDateString())->toBe('2026-06-25')
         ->and($draft->total_debits->minor)->toBe(57_960_00)
-        ->and($run->fresh()->status)->toBe(HrmsPayrollRunStatus::Imported)
+        ->and($run->fresh()->status)->toBe(HrmsInboxStatus::Imported)
         ->and(HrmsDepartmentMap::query()->where('code', 'ADMIN')->sole()->department_id)->toBe($admin->id);
 
     $net = fn (string $code, ?int $departmentId = null): int => (int) $draft->lines
@@ -154,7 +154,7 @@ it('imports a run as a draft entry: expense by department, each agency and the n
     $posted = app(PostDraftJournalEntry::class)->handle($draft, makeUserWithRole($this->company, CompanyRole::Owner));
     expect($run->fresh()->journal_entry_id)->toBe($posted->id);
     app(ReverseJournalEntry::class)->handle($posted, 'Wrong period');
-    expect($run->fresh()->status)->toBe(HrmsPayrollRunStatus::Pending)->and($run->fresh()->journal_entry_id)->toBeNull();
+    expect($run->fresh()->status)->toBe(HrmsInboxStatus::Pending)->and($run->fresh()->journal_entry_id)->toBeNull();
 });
 
 it('carries a deferred deduction as owed by the employee, and clears it when arrears are collected', function () {
@@ -212,14 +212,41 @@ it('replaces an earlier version: a pending one in place, a posted one by reversa
     pushRun($this, payrollRunPayload($this->company->id, ['version' => 2]))->assertCreated();
 
     $v2 = HrmsPayrollRun::query()->where('version', 2)->sole();
-    expect($v1->fresh()->status)->toBe(HrmsPayrollRunStatus::Superseded)
+    expect($v1->fresh()->status)->toBe(HrmsInboxStatus::Superseded)
         ->and($posted->fresh()->status)->toBe(JournalStatus::Reversed)
-        ->and($v2->status)->toBe(HrmsPayrollRunStatus::Pending);
+        ->and($v2->status)->toBe(HrmsInboxStatus::Pending);
 
+    // The paid event is pushed once per run, so the payment follows the run to its new version.
+    pushRun($this, ['type' => 'payroll_run', 'event' => 'paid', 'company_id' => $this->company->id, 'run_id' => 'd404feb0-263d-47a8-ad6e-e0c83fb53330', 'version' => 2,
+        'payment' => ['paid_on' => '2026-06-25', 'amount' => 45_500_00]])->assertCreated();
     pushRun($this, payrollRunPayload($this->company->id, ['version' => 3]))->assertCreated();
-    expect($v2->fresh()->status)->toBe(HrmsPayrollRunStatus::Superseded);
+    expect(HrmsPayrollRun::query()->where('version', 3)->sole()->payment_status)->toBe('pending');
+    pushRun($this, payrollRunPayload($this->company->id, ['version' => 4, 'amounts' => ['other_deductions' => 200_00, 'net_pay' => 45_400_00],
+        'breakdown' => ['employee_deductions' => ['other' => 200_00]],
+        'by_department' => [1 => ['amounts' => ['other_deductions' => 200_00, 'net_pay' => 18_400_00], 'breakdown' => ['employee_deductions' => ['other' => 200_00]]]]]))->assertCreated();
+    expect(HrmsPayrollRun::query()->where('version', 4)->sole()->payment)->toBeNull();   // a different net pay needs a fresh paid event
+    expect($v2->fresh()->status)->toBe(HrmsInboxStatus::Superseded);
 
     pushRun($this, payrollRunPayload($this->company->id, ['version' => 2]))->assertStatus(409);
+});
+
+it('refuses breakdown figures it cannot post, and imports a department row that has no breakdown', function () {
+    $unknown = payrollRunPayload($this->company->id);
+    $unknown['breakdown']['earnings']['thirteenth_month'] = 1_000_00;
+    $unknown['breakdown']['earnings']['basic'] -= 1_000_00;
+    pushRun($this, $unknown)->assertStatus(422)->assertJsonPath('message', fn (string $m): bool => str_contains($m, 'thirteenth_month'));
+
+    $negative = payrollRunPayload($this->company->id);
+    $negative['breakdown']['earnings']['other_earnings'] = -500_00;
+    $negative['breakdown']['earnings']['basic'] += 500_00;
+    pushRun($this, $negative)->assertStatus(422);
+
+    // A zero department row may come without a breakdown and must still import.
+    $sparse = payrollRunPayload($this->company->id);
+    $sparse['by_department'][] = ['code' => 'IDLE', 'name' => 'Idle', 'employee_count' => 0, 'amounts' => []];
+    pushRun($this, $sparse)->assertCreated();
+    $draft = app(ImportHrmsPayrollRun::class)->handle(HrmsPayrollRun::query()->sole(), [], $this->client);
+    expect($draft->total_debits->minor)->toBe(57_960_00);
 });
 
 it('takes the paid event and clears net pay payable against the bank the accountant picks', function () {
@@ -235,7 +262,12 @@ it('takes the paid event and clears net pay payable against the bank the account
     $run = HrmsPayrollRun::query()->sole();
     expect($run->payment['amount'])->toBe(45_500_00)->and($run->payment_status)->toBe('pending');
 
-    $draft = app(ImportHrmsPayrollPayment::class)->handle($run, account($this->company, '1120')->id, $this->client);
+    // The payment clears a liability, so the run itself must have been imported first.
+    expect(fn () => app(ImportHrmsPayrollPayment::class)->handle($run, account($this->company, '1120')->id, $this->client))
+        ->toThrow(RuntimeException::class, 'first');
+    app(ImportHrmsPayrollRun::class)->handle($run, [], $this->client);
+
+    $draft = app(ImportHrmsPayrollPayment::class)->handle($run->fresh(), account($this->company, '1120')->id, $this->client);
     expect($draft->status)->toBe(JournalStatus::Draft)
         ->and($draft->lines->firstWhere('account_id', account($this->company, '2240')->id)->debit->minor)->toBe(45_500_00)
         ->and($draft->lines->firstWhere('account_id', account($this->company, '1120')->id)->credit->minor)->toBe(45_500_00)
@@ -254,7 +286,7 @@ it('works the inbox from the screen', function () {
         ->callTableAction('import', $run, ['departments' => ['OPS' => $this->ops->id, 'ADMIN' => null]])
         ->assertNotified();
 
-    expect($run->fresh()->status)->toBe(HrmsPayrollRunStatus::Imported)
+    expect($run->fresh()->status)->toBe(HrmsInboxStatus::Imported)
         ->and(JournalEntry::query()->sole()->status)->toBe(JournalStatus::Draft);
 });
 
@@ -276,10 +308,10 @@ it('imports, dismisses and restores runs in bulk, then posts the drafts in bulk'
         ->assertNotified('1 payment(s) imported as drafts')
         ->callTableBulkAction('restoreSelected', [$first, $third]);
 
-    expect($first->fresh()->status)->toBe(HrmsPayrollRunStatus::Imported)
-        ->and($second->fresh()->status)->toBe(HrmsPayrollRunStatus::Imported)
+    expect($first->fresh()->status)->toBe(HrmsInboxStatus::Imported)
+        ->and($second->fresh()->status)->toBe(HrmsInboxStatus::Imported)
         ->and($second->fresh()->payment_status)->toBe('imported')
-        ->and($third->fresh()->status)->toBe(HrmsPayrollRunStatus::Pending);
+        ->and($third->fresh()->status)->toBe(HrmsInboxStatus::Pending);
 
     $drafts = JournalEntry::query()->where('status', JournalStatus::Draft->value)->get();
     expect($drafts)->toHaveCount(3);

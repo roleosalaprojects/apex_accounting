@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\HrmsLoanEvents;
 
-use App\Enums\HrmsPayrollRunStatus;
+use App\Enums\HrmsInboxStatus;
 use App\Filament\Resources\HrmsLoanEvents\Pages\ListHrmsLoanEvents;
 use App\Filament\Resources\HrmsLoanEvents\Tables\HrmsLoanEventsTable;
 use App\Models\HrmsLoanEvent;
@@ -40,7 +40,7 @@ class HrmsLoanEventResource extends Resource
 
     public static function getNavigationBadge(): ?string
     {
-        $pending = HrmsLoanEvent::query()->where('status', HrmsPayrollRunStatus::Pending->value)->count();
+        $pending = HrmsLoanEvent::query()->where('status', HrmsInboxStatus::Pending->value)->count();
 
         return $pending > 0 ? (string) $pending : null;
     }

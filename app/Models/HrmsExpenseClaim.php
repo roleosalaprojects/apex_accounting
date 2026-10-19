@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
-use App\Enums\HrmsPayrollRunStatus;
+use App\Enums\HrmsInboxStatus;
 use App\Models\Concerns\BelongsToCompany;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -28,7 +28,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $department_name
  * @property int $total
  * @property list<array<string, mixed>> $lines
- * @property HrmsPayrollRunStatus $status
+ * @property HrmsInboxStatus $status
  * @property int|null $journal_entry_id
  * @property array<string, mixed>|null $payment
  * @property string|null $payment_status
@@ -49,7 +49,7 @@ final class HrmsExpenseClaim extends Model
             'total' => 'integer',
             'lines' => 'array',
             'payment' => 'array',
-            'status' => HrmsPayrollRunStatus::class,
+            'status' => HrmsInboxStatus::class,
             'imported_at' => 'datetime',
         ];
     }
@@ -64,7 +64,7 @@ final class HrmsExpenseClaim extends Model
 
     public function isPending(): bool
     {
-        return $this->status === HrmsPayrollRunStatus::Pending;
+        return $this->status === HrmsInboxStatus::Pending;
     }
 
     /** Who claimed it, as shown to the accountant. */

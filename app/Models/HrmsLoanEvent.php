@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
-use App\Enums\HrmsPayrollRunStatus;
+use App\Enums\HrmsInboxStatus;
 use App\Models\Concerns\BelongsToCompany;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -33,7 +33,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $method
  * @property string|null $bank_reference
  * @property array<string, mixed>|null $details
- * @property HrmsPayrollRunStatus $status
+ * @property HrmsInboxStatus $status
  * @property int|null $journal_entry_id
  */
 final class HrmsLoanEvent extends Model
@@ -48,7 +48,7 @@ final class HrmsLoanEvent extends Model
             'event_date' => 'date',
             'amount' => 'integer',
             'details' => 'array',
-            'status' => HrmsPayrollRunStatus::class,
+            'status' => HrmsInboxStatus::class,
             'imported_at' => 'datetime',
         ];
     }
@@ -63,7 +63,7 @@ final class HrmsLoanEvent extends Model
 
     public function isPending(): bool
     {
-        return $this->status === HrmsPayrollRunStatus::Pending;
+        return $this->status === HrmsInboxStatus::Pending;
     }
 
     public function isRelease(): bool
