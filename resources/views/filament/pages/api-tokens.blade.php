@@ -17,11 +17,11 @@
             <thead class="bg-gray-50 dark:bg-gray-800">
                 <tr>
                     <th class="px-3 py-2 text-left font-semibold">Connected app</th>
-                    <th class="px-3 py-2 text-left font-semibold">May do</th>
+                    <th class="px-3 py-2 text-left font-semibold w-1/3">May do</th>
                     <th class="px-3 py-2 text-left font-semibold">Created</th>
                     <th class="px-3 py-2 text-left font-semibold">Last used</th>
                     <th class="px-3 py-2 text-left font-semibold">Expires</th>
-                    <th class="px-3 py-2 text-left font-semibold">Status</th>
+                    <th class="px-3 py-2 text-left font-semibold" style="min-width: 7rem">Status</th>
                     <th class="px-3 py-2"></th>
                 </tr>
             </thead>
