@@ -40,15 +40,15 @@
                                 <div>{{ $scopeLabels[$scope] ?? $scope }}</div>
                             @endforeach
                         </td>
-                        <td class="px-3 py-2 text-gray-500">{{ $token->created_at?->toDateString() }}</td>
-                        <td class="px-3 py-2 text-gray-500">{{ $token->last_used_at ? \Illuminate\Support\Carbon::parse($token->last_used_at)->diffForHumans() : 'Never' }}</td>
-                        <td class="px-3 py-2 text-gray-500">{{ $token->expires_at?->toDateString() ?? '—' }}</td>
-                        <td class="px-3 py-2">
+                        <td class="px-3 py-2 text-gray-500 whitespace-nowrap">{{ $token->created_at?->toDateString() }}</td>
+                        <td class="px-3 py-2 text-gray-500 whitespace-nowrap">{{ $token->last_used_at ? \Illuminate\Support\Carbon::parse($token->last_used_at)->diffForHumans() : 'Never' }}</td>
+                        <td class="px-3 py-2 text-gray-500 whitespace-nowrap">{{ $token->expires_at?->toDateString() ?? '—' }}</td>
+                        <td class="px-3 py-2 whitespace-nowrap">
                             <x-filament::badge :color="$token->revoked ? 'gray' : ($expired ? 'warning' : 'success')">
                                 {{ $token->revoked ? 'Revoked' : ($expired ? 'Expired' : 'Active') }}
                             </x-filament::badge>
                         </td>
-                        <td class="px-3 py-2 text-right">
+                        <td class="px-3 py-2 text-right whitespace-nowrap">
                             @unless ($token->revoked)
                                 <x-filament::button size="xs" color="danger" outlined
                                     wire:click="revoke('{{ $token->id }}')"

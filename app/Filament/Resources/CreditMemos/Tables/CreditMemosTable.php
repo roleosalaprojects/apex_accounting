@@ -31,7 +31,7 @@ class CreditMemosTable
                 TextColumn::make('total')->formatStateUsing(fn (mixed $state): ?string => Peso::state($state))->alignEnd(),
                 TextColumn::make('applications_sum_amount')->sum('applications', 'amount')
                     ->label('Applied')->formatStateUsing(fn (mixed $state): ?string => Peso::state($state))->alignEnd()->placeholder('—'),
-                TextColumn::make('status')->badge()
+                TextColumn::make('status')->badge()->formatStateUsing(fn (string $state): string => ucfirst($state))
                     ->color(fn (string $state): string => match ($state) {
                         'applied' => 'success',
                         'posted' => 'info',

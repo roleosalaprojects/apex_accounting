@@ -17,6 +17,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 
 class JournalEntriesTable
 {
@@ -28,6 +29,7 @@ class JournalEntriesTable
         'hrms.claim' => 'Expense claim',
         'hrms.claim.payment' => 'Claim reimbursement',
         'hrms.loan' => 'Employee loan',
+        'fx.revaluation' => 'FX revaluation',
     ];
 
     public static function configure(Table $table): Table
@@ -38,8 +40,8 @@ class JournalEntriesTable
                 TextColumn::make('entry_date')->date()->sortable(),
                 TextColumn::make('memo')->limit(40)->searchable(),
                 TextColumn::make('source_type')->label('Source')
-                    ->formatStateUsing(fn (?string $state) => $state ? (self::SOURCES[$state] ?? class_basename($state)) : 'Manual')->badge(),
-                TextColumn::make('status')->badge(),
+                    ->formatStateUsing(fn (?string $state) => $state ? (self::SOURCES[$state] ?? Str::headline(class_basename($state))) : 'Manual')->badge(),
+                TextColumn::make('status')->badge()->formatStateUsing(fn (JournalStatus $state): string => ucfirst($state->value)),
                 TextColumn::make('total_debits')->label('Amount')->formatStateUsing(fn (mixed $state): ?string => Peso::state($state))->alignEnd()->sortable(),
             ])
             ->defaultSort('entry_date', 'desc')

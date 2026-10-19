@@ -19,7 +19,7 @@ final class OrderStatus
     ];
 
     public const PURCHASE = [
-        'draft' => 'Draft', 'sent' => 'Sent', 'received' => 'Received',
+        'draft' => 'Draft', 'sent' => 'Sent', 'partially_received' => 'Partially received', 'received' => 'Received',
         'partially_billed' => 'Partially billed', 'billed' => 'Billed', 'cancelled' => 'Cancelled',
     ];
 
@@ -32,7 +32,7 @@ final class OrderStatus
     {
         return match ($status) {
             'invoiced', 'billed' => 'success',
-            'partially_invoiced', 'partially_billed' => 'warning',
+            'partially_invoiced', 'partially_billed', 'partially_received' => 'warning',
             'accepted', 'received' => 'info',
             'cancelled' => 'danger',
             default => 'gray',

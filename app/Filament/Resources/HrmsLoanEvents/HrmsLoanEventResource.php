@@ -31,6 +31,8 @@ class HrmsLoanEventResource extends Resource
 
     protected static ?string $modelLabel = 'loan event';
 
+    protected static ?string $pluralModelLabel = 'employee loans';
+
     protected static ?string $slug = 'hrms-loans';
 
     public static function table(Table $table): Table

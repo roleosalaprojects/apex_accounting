@@ -19,7 +19,7 @@ class DebitMemoInfolist
                 TextEntry::make('number'),
                 TextEntry::make('vendor.name')->label('Vendor'),
                 TextEntry::make('memo_date')->date(),
-                TextEntry::make('status')->badge(),
+                TextEntry::make('status')->badge()->formatStateUsing(fn (string $state): string => ucfirst($state)),
                 TextEntry::make('pricing_mode')->label('Pricing'),
                 TextEntry::make('external_reference_no')->label("Vendor's credit note")->placeholder('—'),
                 TextEntry::make('journalEntry.number')->label('Journal entry')->placeholder('—'),

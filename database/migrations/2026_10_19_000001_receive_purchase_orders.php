@@ -19,6 +19,8 @@ return new class extends Migration
         Schema::table('purchase_order_lines', function (Blueprint $table): void {
             $table->decimal('received_qty', 15, 4)->default(0)->after('qty');
         });
+        // Until now goods were billed as they arrived, so what was billed had been received.
+        DB::table('purchase_order_lines')->update(['received_qty' => DB::raw('billed_qty')]);
 
         Schema::create('goods_receipts', function (Blueprint $table): void {
             $table->id();

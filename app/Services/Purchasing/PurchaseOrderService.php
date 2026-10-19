@@ -68,6 +68,11 @@ final class PurchaseOrderService
                 $line->forceFill(['received_qty' => Quantity::fromUnits(Quantity::toUnits($line->received_qty) + $units)])->save();
             }
 
+            // Billing already says more than receiving does; otherwise the status follows what arrived.
+            if (! in_array($order->status, ['partially_billed', 'billed'], true)) {
+                $order->update(['status' => $this->receivingStatus($order->fresh('lines'))]);
+            }
+
             return $receipt->load('lines');
         });
     }
@@ -138,6 +143,18 @@ final class PurchaseOrderService
         });
     }
 
+    /** Sent, partially received or received, from what the receiving reports say arrived. */
+    private function receivingStatus(PurchaseOrder $order): string
+    {
+        $order->loadMissing('lines');
+        $received = $order->lines->filter(fn (PurchaseOrderLine $line): bool => Quantity::toUnits($line->received_qty) > 0)->count();
+        if ($received === 0) {
+            return 'sent';
+        }
+
+        return $order->lines->every(fn (PurchaseOrderLine $line): bool => $line->unitsToReceive() <= 0) ? 'received' : 'partially_received';
+    }
+
     /**
      * The order lines the quantities name, each capped at what is still open.
      *
@@ -195,7 +212,7 @@ final class PurchaseOrderService
         $order->refresh();
         $anyBilled = $order->lines->contains(fn (PurchaseOrderLine $line): bool => Quantity::toUnits($line->billed_qty) > 0);
         $latest = $order->bills()->where('status', '!=', InvoiceStatus::Voided)->orderByDesc('id')->value('id');
-        $order->update(['bill_id' => $latest, 'status' => $anyBilled ? 'partially_billed' : 'sent']);
+        $order->update(['bill_id' => $latest, 'status' => $anyBilled ? 'partially_billed' : $this->receivingStatus($order)]);
     }
 
     /** Bill everything still open on the order. */

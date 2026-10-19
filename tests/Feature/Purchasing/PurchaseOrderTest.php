@@ -128,6 +128,7 @@ it('receives an order in parts on numbered receiving reports, and bills what arr
         ->and($first->lines)->toHaveCount(1)
         ->and($first->vendor_reference)->toBe('SI-4471')
         ->and($toner->fresh()->received_qty)->toBe('6.0000')
+        ->and($po->fresh()->status)->toBe('partially_received')
         ->and($service->suggestedBillQuantities($po->fresh()))->toBe([$toner->id => '6']);
 
     // Nothing arrives twice: 4 remain.
@@ -141,9 +142,11 @@ it('receives an order in parts on numbered receiving reports, and bills what arr
         ->and($po->fresh()->receipts()->count())->toBe(2)
         ->and(app(PrintReceivingReport::class)->render($first))->toStartWith('%PDF');
 
-    // Before anything is received the bill starts from the whole open order.
+    // Before anything is received the bill starts from the whole open order; receiving all of it says so.
     $fresh = makePurchaseOrderWithLine($this);
     expect($service->suggestedBillQuantities($fresh))->toBe([$fresh->lines->first()->id => '1']);
+    $service->receive($fresh, [$fresh->lines->first()->id => '1'], '2026-03-12');
+    expect($fresh->fresh()->status)->toBe('received');
 });
 
 it('shows a purchase order page with its receiving reports and bills, and receives from it', function () {
