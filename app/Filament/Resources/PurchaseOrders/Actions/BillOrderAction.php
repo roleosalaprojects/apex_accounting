@@ -9,7 +9,6 @@ use App\Filament\Support\LineQuantities;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderLine;
 use App\Services\Purchasing\PurchaseOrderService;
-use App\Support\Quantity;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Notifications\Notification;
@@ -31,11 +30,11 @@ final class BillOrderAction
             ->modalSubmitActionLabel('Post bill')
             ->schema(fn (PurchaseOrder $record): array => [
                 DatePicker::make('bill_date')->label('Bill date')->default(now())->required(),
-                Section::make('Quantities received')->description('Blank lines stay open for a later bill.')
+                Section::make('Quantities to bill')->description('Starts from what the receiving reports say arrived; blank lines stay open for a later bill.')
                     ->schema(LineQuantities::inputs(
                         $record->lines,
                         fn (PurchaseOrderLine $line): int => $line->unitsToBill(),
-                        $record->lines->mapWithKeys(fn (PurchaseOrderLine $line): array => [$line->id => Quantity::compact(max(0, $line->unitsToBill()))])->all(),
+                        app(PurchaseOrderService::class)->suggestedBillQuantities($record),
                         'to bill',
                     )),
             ])

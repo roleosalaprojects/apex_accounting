@@ -56,13 +56,14 @@ final class OrderStatus
     /** "4 / 10": units billed against units ordered. */
     public static function purchaseProgress(PurchaseOrder $order): string
     {
-        $ordered = $billed = 0;
+        $ordered = $received = $billed = 0;
         foreach ($order->lines as $line) {
             /** @var PurchaseOrderLine $line */
             $ordered += Quantity::toUnits($line->qty);
+            $received += Quantity::toUnits($line->received_qty);
             $billed += Quantity::toUnits($line->billed_qty);
         }
 
-        return Quantity::compact($billed).' / '.Quantity::compact($ordered);
+        return Quantity::compact($received).' / '.Quantity::compact($ordered).' · '.Quantity::compact($billed).' / '.Quantity::compact($ordered);
     }
 }

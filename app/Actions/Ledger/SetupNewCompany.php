@@ -94,6 +94,7 @@ final class SetupNewCompany
         'purchase_order' => ['PO', 6],
         'sales_order' => ['SO', 6],
         'delivery' => ['DR', 6],
+        'receipt' => ['RR', 6],
     ];
 
     /**

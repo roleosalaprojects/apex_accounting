@@ -16,6 +16,12 @@ final class PurchaseOrderPolicy extends PermissionPolicy
 
     protected array $managePermissions = [RbacRegistry::BILL_MANAGE];
 
+    /** A receiving report records arrivals but posts nothing. */
+    public function receive(User $user, PurchaseOrder $order): bool
+    {
+        return $this->allowsAll($user, [RbacRegistry::BILL_MANAGE], $order);
+    }
+
     /** Converting posts the resulting bill. */
     public function convertToBill(User $user, PurchaseOrder $order): bool
     {

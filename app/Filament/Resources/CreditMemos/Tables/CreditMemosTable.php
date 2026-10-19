@@ -6,6 +6,7 @@ namespace App\Filament\Resources\CreditMemos\Tables;
 
 use App\Actions\Receivables\ApplyCreditMemo;
 use App\Enums\InvoiceStatus;
+use App\Filament\Resources\CreditMemos\Actions\VoidCreditMemoAction;
 use App\Filament\Support\Peso;
 use App\Models\CreditMemo;
 use App\Models\Invoice;
@@ -34,6 +35,7 @@ class CreditMemosTable
                     ->color(fn (string $state): string => match ($state) {
                         'applied' => 'success',
                         'posted' => 'info',
+                        'voided' => 'danger',
                         default => 'gray',
                     }),
             ])
@@ -81,6 +83,7 @@ class CreditMemosTable
                             Notification::make()->danger()->title('Could not apply credit')->body($e->getMessage())->send();
                         }
                     }),
+                VoidCreditMemoAction::make(),
             ])
             ->defaultSort('memo_date', 'desc');
     }

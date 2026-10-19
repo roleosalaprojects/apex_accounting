@@ -6,6 +6,7 @@ use App\Actions\Payables\ApplyDebitMemo;
 use App\Actions\Payables\PostBill;
 use App\Actions\Payables\PostDebitMemo;
 use App\Actions\Payables\VoidBill;
+use App\Actions\Payables\VoidDebitMemo;
 use App\Data\Payables\BillData;
 use App\Data\Payables\DebitMemoData;
 use App\Enums\CompanyRole;
@@ -213,4 +214,42 @@ it('starts a debit memo from the bill, prefilled with its lines', function () {
                 'tax_code_id' => (string) $this->vat12, 'vat_bucket' => VatBucket::DirectVatable->value,
                 'expense_or_asset_account_id' => (string) account($this->company, '1310')->id]],
         ]);
+});
+
+it('voids a debit memo: the entry reverses and returned stock comes back at the value it left at', function () {
+    $rice = Item::factory()->create([
+        'company_id' => $this->company->id, 'name' => 'Rice 25kg', 'type' => ItemType::Inventory,
+        'cogs_account_id' => account($this->company, '5100')->id, 'inventory_account_id' => account($this->company, '1300')->id,
+    ]);
+    app(PostBill::class)->handle(BillData::from([
+        'company_id' => $this->company->id, 'vendor_id' => $this->vendor->id, 'bill_date' => '2026-06-03',
+        'lines' => [['item_id' => $rice->id, 'description' => 'Rice', 'qty' => '10', 'unit_price' => 1_000_00, 'tax_code_id' => $this->exempt, 'expense_or_asset_account_id' => account($this->company, '1300')->id]],
+    ]));
+    $memo = app(PostDebitMemo::class)->handle(DebitMemoData::from([
+        'company_id' => $this->company->id, 'vendor_id' => $this->vendor->id, 'memo_date' => '2026-06-10',
+        'lines' => [['item_id' => $rice->id, 'description' => 'Rice returned', 'qty' => '4', 'unit_price' => 1_200_00, 'tax_code_id' => $this->exempt, 'expense_or_asset_account_id' => account($this->company, '1300')->id]],
+    ]));
+    expect(app(InventoryService::class)->onHand($rice))->toMatchArray(['qty_units' => 6 * 10000, 'value' => 6_000_00])
+        ->and(debitMemoBalance('2100'))->toBe(-5_200_00);
+
+    $owner = makeUserWithRole($this->company, CompanyRole::Owner);
+    app(VoidDebitMemo::class)->handle($memo, 'Vendor refused the return', $owner);
+
+    expect($memo->fresh()->status)->toBe('voided')
+        ->and(app(InventoryService::class)->onHand($rice))->toMatchArray(['qty_units' => 10 * 10000, 'value' => 10_000_00])
+        ->and(debitMemoBalance('1300'))->toBe(10_000_00)
+        ->and(debitMemoBalance('5100'))->toBe(0)
+        ->and(debitMemoBalance('2100'))->toBe(-10_000_00)
+        ->and(fn () => app(VoidDebitMemo::class)->handle($memo->fresh(), 'Again', $owner))->toThrow(RuntimeException::class);
+
+    // Applied memos stay: the bill they settled part of depends on them.
+    $bill = posUnitsBill();
+    $applied = app(PostDebitMemo::class)->handle(DebitMemoData::from([
+        'company_id' => $this->company->id, 'vendor_id' => $this->vendor->id, 'memo_date' => '2026-06-11',
+        'lines' => [['description' => 'Returned', 'qty' => '1', 'unit_price' => 20_000_00, 'tax_code_id' => $this->vat12, 'vat_bucket' => VatBucket::DirectVatable->value, 'expense_or_asset_account_id' => account($this->company, '1310')->id]],
+    ]));
+    app(ApplyDebitMemo::class)->handle($applied, [['bill_id' => $bill->id, 'amount' => 22_400_00]]);
+    expect(fn () => app(VoidDebitMemo::class)->handle($applied->fresh(), 'Too late', $owner))->toThrow(RuntimeException::class, 'applied');
+
+    expect(Artisan::call('ledger:verify', ['company' => $this->company->id]))->toBe(0);
 });

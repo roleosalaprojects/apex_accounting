@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $tax_code_id
  * @property int $expense_account_id
  * @property string|null $vat_bucket
+ * @property string $received_qty
  * @property string $billed_qty
  */
 final class PurchaseOrderLine extends Model
@@ -30,9 +31,22 @@ final class PurchaseOrderLine extends Model
     {
         return [
             'qty' => 'decimal:4',
+            'received_qty' => 'decimal:4',
             'billed_qty' => 'decimal:4',
             'unit_price' => 'integer',
         ];
+    }
+
+    /** Units (×10,000) ordered but not yet received. */
+    public function unitsToReceive(): int
+    {
+        return Quantity::toUnits($this->qty) - Quantity::toUnits($this->received_qty);
+    }
+
+    /** Units received that no bill covers yet — what the next bill should start from. */
+    public function unitsReceivedUnbilled(): int
+    {
+        return max(0, Quantity::toUnits($this->received_qty) - Quantity::toUnits($this->billed_qty));
     }
 
     /** Units (×10,000) ordered but not yet billed. */

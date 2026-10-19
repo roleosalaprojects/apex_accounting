@@ -83,6 +83,14 @@ final class PurchaseOrder extends Model
         return $this->hasMany(Bill::class);
     }
 
+    /**
+     * @return HasMany<GoodsReceipt, $this>
+     */
+    public function receipts(): HasMany
+    {
+        return $this->hasMany(GoodsReceipt::class);
+    }
+
     /** Net-of-tax subtotal in minor units, for listing only. */
     public function subtotal(): int
     {

@@ -15,6 +15,12 @@ final class CreditMemoPolicy extends PermissionPolicy
 
     protected array $createPermissions = [RbacRegistry::CREDITMEMO_MANAGE, RbacRegistry::CREDITMEMO_POST];
 
+    /** Void an unapplied memo: the same right as voiding an invoice. */
+    public function void(User $user, CreditMemo $memo): bool
+    {
+        return $this->allowsAll($user, [RbacRegistry::INVOICE_VOID], $memo);
+    }
+
     /** Apply the memo's open balance to the customer's invoices. */
     public function apply(User $user, CreditMemo $memo): bool
     {

@@ -6,6 +6,8 @@ namespace App\Filament\Resources\PurchaseOrders\Tables;
 
 use App\Filament\Resources\Bills\BillResource;
 use App\Filament\Resources\PurchaseOrders\Actions\BillOrderAction;
+use App\Filament\Resources\PurchaseOrders\Actions\ReceiveAction;
+use App\Filament\Resources\PurchaseOrders\PurchaseOrderResource;
 use App\Filament\Support\EmailAction;
 use App\Filament\Support\OrderStatus;
 use App\Filament\Support\PrintAction;
@@ -18,6 +20,7 @@ use App\Services\Printing\PrintOrder;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -29,6 +32,7 @@ class PurchaseOrdersTable
     {
         return $table
             ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['lines', 'bills']))
+            ->recordUrl(fn (PurchaseOrder $r): string => PurchaseOrderResource::getUrl('view', ['record' => $r]))
             ->columns([
                 TextColumn::make('number')->label('PO #')->searchable()->sortable(),
                 TextColumn::make('vendor.name')->searchable()->sortable(),
@@ -38,7 +42,7 @@ class PurchaseOrdersTable
                 TextColumn::make('status')->badge()
                     ->formatStateUsing(fn (string $state): string => OrderStatus::label($state))
                     ->color(fn (string $state): string => OrderStatus::color($state)),
-                TextColumn::make('progress')->label('Billed')
+                TextColumn::make('progress')->label('Received · billed')
                     ->state(fn (PurchaseOrder $r): string => OrderStatus::purchaseProgress($r)),
                 TextColumn::make('bills')->label('Bills')->placeholder('—')
                     ->state(fn (PurchaseOrder $r): string => $r->bills->pluck('number')->join(', '))
@@ -60,7 +64,9 @@ class PurchaseOrdersTable
                     ],
                     fn (PurchaseOrder $order, array $data, User $user): SentEmail => app(DocumentMailer::class)->purchaseOrder($order, $data['to'], $data['message'], $user),
                 )->visible(fn (PurchaseOrder $order): bool => $order->status !== 'cancelled'),
+                ReceiveAction::make(),
                 BillOrderAction::make(),
+                ViewAction::make(),
                 EditAction::make(),
             ])
             ->toolbarActions([

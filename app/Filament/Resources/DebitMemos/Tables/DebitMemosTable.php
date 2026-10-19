@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Resources\DebitMemos\Tables;
 
 use App\Filament\Resources\DebitMemos\Actions\ApplyDebitMemoAction;
+use App\Filament\Resources\DebitMemos\Actions\VoidDebitMemoAction;
 use App\Filament\Support\Peso;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
@@ -33,6 +34,7 @@ class DebitMemosTable
             ->recordActions([
                 ViewAction::make(),
                 ApplyDebitMemoAction::make(),
+                VoidDebitMemoAction::make(),
             ])
             ->defaultSort('memo_date', 'desc');
     }

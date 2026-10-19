@@ -16,6 +16,12 @@ final class DebitMemoPolicy extends PermissionPolicy
     protected array $createPermissions = [RbacRegistry::BILL_MANAGE, RbacRegistry::BILL_POST];
 
     /** Settle the vendor's bills with the memo's open balance. */
+    /** Void an unapplied memo: the same right as voiding a bill. */
+    public function void(User $user, DebitMemo $memo): bool
+    {
+        return $this->allowsAll($user, [RbacRegistry::BILL_POST], $memo);
+    }
+
     public function apply(User $user, DebitMemo $memo): bool
     {
         return $this->allowsAll($user, [RbacRegistry::BILL_PAY], $memo);

@@ -8,21 +8,91 @@ use App\Actions\Payables\PostBill;
 use App\Data\Payables\BillData;
 use App\Enums\InvoiceStatus;
 use App\Models\Bill;
+use App\Models\GoodsReceipt;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderLine;
 use App\Models\User;
+use App\Services\Numbering\NumberGenerator;
 use App\Support\Quantity;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 /**
- * Bills a purchase order as the goods arrive, in one or more bills, through
- * PostBill so the ledger impact (and stock receipt) still flows through the
- * one posting chokepoint. Lines remember how much has been billed.
+ * Receives a purchase order as the goods arrive, on numbered receiving
+ * reports, and bills it in one or more bills through PostBill so the ledger
+ * impact (and stock receipt) still flows through the one posting chokepoint.
+ * Lines remember how much has arrived and how much has been billed.
  */
 final class PurchaseOrderService
 {
-    public function __construct(private readonly PostBill $postBill) {}
+    public function __construct(
+        private readonly PostBill $postBill,
+        private readonly NumberGenerator $numbers,
+    ) {}
+
+    /**
+     * Record what arrived on a numbered receiving report: quantities keyed by
+     * purchase order line id. Nothing posts; the bill does that.
+     *
+     * @param  array<int, string|int|float>  $quantities
+     */
+    public function receive(PurchaseOrder $order, array $quantities, string $date, ?string $vendorReference = null, ?string $receivedBy = null, ?string $notes = null, ?User $actor = null): GoodsReceipt
+    {
+        return DB::transaction(function () use ($order, $quantities, $date, $vendorReference, $receivedBy, $notes, $actor): GoodsReceipt {
+            if ($order->status === 'cancelled') {
+                throw new RuntimeException('A cancelled purchase order cannot receive goods.');
+            }
+            $lines = $this->pick($order, $quantities, fn (PurchaseOrderLine $line): int => $line->unitsToReceive(), 'to receive');
+
+            $receipt = new GoodsReceipt;
+            $receipt->forceFill([
+                'company_id' => $order->company_id,
+                'purchase_order_id' => $order->id,
+                'receipt_date' => $date,
+                'vendor_reference' => $vendorReference,
+                'received_by' => $receivedBy,
+                'notes' => $notes,
+                'created_by' => $actor?->id,
+            ]);
+            $receipt->number = $this->numbers->next($order->company_id, 'receipt', Carbon::parse($date)->year);
+            $receipt->save();
+
+            foreach ($lines as [$line, $units]) {
+                $receipt->lines()->create([
+                    'purchase_order_line_id' => $line->id,
+                    'item_id' => $line->item_id,
+                    'description' => $line->description,
+                    'qty' => Quantity::fromUnits($units),
+                ]);
+                $line->forceFill(['received_qty' => Quantity::fromUnits(Quantity::toUnits($line->received_qty) + $units)])->save();
+            }
+
+            return $receipt->load('lines');
+        });
+    }
+
+    /**
+     * What the next bill should cover: received but unbilled, or everything
+     * open when nothing has been received yet.
+     *
+     * @return array<int, string>
+     */
+    public function suggestedBillQuantities(PurchaseOrder $order): array
+    {
+        $order->loadMissing('lines');
+        $anyReceived = $order->lines->contains(fn (PurchaseOrderLine $line): bool => Quantity::toUnits($line->received_qty) > 0);
+
+        $suggested = [];
+        foreach ($order->lines as $line) {
+            $units = $anyReceived ? $line->unitsReceivedUnbilled() : $line->unitsToBill();
+            if ($units > 0) {
+                $suggested[$line->id] = Quantity::compact($units);
+            }
+        }
+
+        return $suggested;
+    }
 
     /**
      * Bill part of the order: quantities keyed by purchase order line id.
@@ -35,27 +105,7 @@ final class PurchaseOrderService
             if ($order->status === 'cancelled') {
                 throw new RuntimeException('A cancelled purchase order cannot be billed.');
             }
-            $order->loadMissing('lines');
-
-            $picked = [];
-            foreach ($quantities as $lineId => $qty) {
-                $units = Quantity::toUnits($qty);
-                if ($units <= 0) {
-                    continue;
-                }
-                /** @var PurchaseOrderLine|null $line */
-                $line = $order->lines->firstWhere('id', (int) $lineId);
-                if ($line === null) {
-                    throw new RuntimeException("Line {$lineId} is not on this order.");
-                }
-                if ($units > $line->unitsToBill()) {
-                    throw new RuntimeException(sprintf('%s: only %s left to bill.', $line->description, Quantity::compact(max(0, $line->unitsToBill()))));
-                }
-                $picked[] = [$line, $units];
-            }
-            if ($picked === []) {
-                throw new RuntimeException('Enter a quantity on at least one line.');
-            }
+            $picked = $this->pick($order, $quantities, fn (PurchaseOrderLine $line): int => $line->unitsToBill(), 'to bill');
 
             $bill = $this->postBill->handle(BillData::from([
                 'company_id' => $order->company_id,
@@ -86,6 +136,39 @@ final class PurchaseOrderService
 
             return $bill;
         });
+    }
+
+    /**
+     * The order lines the quantities name, each capped at what is still open.
+     *
+     * @param  array<int, string|int|float>  $quantities
+     * @param  callable(PurchaseOrderLine): int  $available
+     * @return list<array{0: PurchaseOrderLine, 1: int}>
+     */
+    private function pick(PurchaseOrder $order, array $quantities, callable $available, string $what): array
+    {
+        $order->loadMissing('lines');
+        $picked = [];
+        foreach ($quantities as $lineId => $qty) {
+            $units = Quantity::toUnits($qty);
+            if ($units <= 0) {
+                continue;
+            }
+            /** @var PurchaseOrderLine|null $line */
+            $line = $order->lines->firstWhere('id', (int) $lineId);
+            if ($line === null) {
+                throw new RuntimeException("Line {$lineId} is not on this order.");
+            }
+            if ($units > $available($line)) {
+                throw new RuntimeException(sprintf('%s: only %s left %s.', $line->description, Quantity::compact(max(0, $available($line))), $what));
+            }
+            $picked[] = [$line, $units];
+        }
+        if ($picked === []) {
+            throw new RuntimeException('Enter a quantity on at least one line.');
+        }
+
+        return $picked;
     }
 
     /** A voided bill hands its quantities back to the order it came from. */
