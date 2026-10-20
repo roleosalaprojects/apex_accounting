@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Filament\Resources\CustomerPayments\Tables;
 
 use App\Actions\Receivables\VoidCustomerPayment;
+use App\Enums\PaymentMethod;
+use App\Filament\Support\DocumentStatus;
 use App\Filament\Support\Peso;
 use App\Filament\Support\PrintAction;
 use App\Filament\Support\VoidAction;
@@ -23,7 +25,8 @@ class CustomerPaymentsTable
                 TextColumn::make('number')->searchable()->sortable(),
                 TextColumn::make('customer.name')->label('Customer')->searchable(),
                 TextColumn::make('payment_date')->date()->sortable(),
-                TextColumn::make('method')->badge(),
+                TextColumn::make('method')->badge()
+                    ->formatStateUsing(fn (PaymentMethod $state): string => DocumentStatus::method($state)),
                 TextColumn::make('amount')->formatStateUsing(fn (mixed $state): ?string => Peso::state($state))->alignEnd()->sortable(),
                 TextColumn::make('ewt_withheld')->label('EWT')->formatStateUsing(fn (mixed $state): ?string => Peso::state($state))->alignEnd(),
                 TextColumn::make('status')->badge()

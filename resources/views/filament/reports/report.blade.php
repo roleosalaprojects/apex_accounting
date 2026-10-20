@@ -12,7 +12,7 @@
             <thead class="bg-gray-50 dark:bg-gray-800">
                 <tr>
                     @foreach ($report['columns'] as $i => $col)
-                        <th class="px-3 py-2 text-left font-semibold {{ $i > 0 ? 'text-right' : '' }}">{{ $col }}</th>
+                        <th class="px-3 py-2 text-left font-semibold whitespace-nowrap {{ $i > 0 ? 'text-right' : '' }}">{{ $col }}</th>
                     @endforeach
                 </tr>
             </thead>
@@ -20,7 +20,7 @@
                 @forelse ($report['rows'] as $row)
                     <tr>
                         @foreach ($row as $i => $cell)
-                            <td class="px-3 py-1.5 {{ $i > 0 ? 'text-right tabular-nums' : '' }}">{{ $cell }}</td>
+                            <td class="px-3 py-1.5 {{ $i > 0 ? 'text-right tabular-nums' : '' }} {{ ($wraps[$i] ?? false) ? '' : 'whitespace-nowrap' }}">{{ $cell }}</td>
                         @endforeach
                     </tr>
                 @empty

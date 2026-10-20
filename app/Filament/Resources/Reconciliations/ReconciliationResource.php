@@ -37,6 +37,7 @@ class ReconciliationResource extends Resource
                 TextColumn::make('statement_date')->date()->sortable(),
                 TextColumn::make('statement_ending_balance')->label('Statement balance')->formatStateUsing(fn (mixed $state): ?string => Peso::state($state))->alignEnd(),
                 TextColumn::make('status')->badge()
+                    ->formatStateUsing(fn (string $state): string => ucfirst(str_replace('_', ' ', $state)))
                     ->color(fn (string $state): string => $state === 'completed' ? 'success' : 'warning'),
                 TextColumn::make('items_count')->counts('items')->label('Lines'),
             ])

@@ -31,6 +31,7 @@ class TaxReturnsTable
                 TextColumn::make('headline')->label('Amount due')
                     ->state(fn (TaxReturn $r): string => number_format($r->headlineAmount() / 100, 2)),
                 TextColumn::make('status')->badge()
+                    ->formatStateUsing(fn (string $state): string => ucfirst($state))
                     ->color(fn (string $state): string => $state === 'filed' ? 'success' : 'gray'),
                 TextColumn::make('created_at')->dateTime()->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),

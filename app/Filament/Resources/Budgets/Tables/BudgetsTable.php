@@ -18,7 +18,8 @@ class BudgetsTable
             ->columns([
                 TextColumn::make('fiscal_year')->sortable(),
                 TextColumn::make('name')->searchable(),
-                TextColumn::make('status')->badge(),
+                TextColumn::make('status')->badge()
+                    ->formatStateUsing(fn (string $state): string => ucfirst($state)),
                 TextColumn::make('lines_count')->counts('lines')->label('Accounts'),
                 TextColumn::make('updated_at')->dateTime()->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),

@@ -9,6 +9,8 @@ use App\Data\Receivables\InvoiceData;
 use App\Enums\CompanyRole;
 use App\Enums\InvoiceStatus;
 use App\Filament\Resources\CustomerPayments\Pages\CreateCustomerPayment;
+use App\Filament\Resources\CustomerPayments\Pages\ListCustomerPayments;
+use App\Filament\Resources\Invoices\Pages\ListInvoices;
 use App\Filament\Resources\JournalEntries\Pages\CreateJournalEntry;
 use App\Filament\Resources\VendorPayments\Pages\CreateVendorPayment;
 use App\Models\Customer;
@@ -71,6 +73,10 @@ it('receives a customer payment and marks the invoice paid', function () {
         ->assertHasNoFormErrors();
 
     expect($invoice->fresh()->status)->toBe(InvoiceStatus::Paid);
+
+    // The lists label the enum states (method, status) rather than show raw values.
+    Livewire::test(ListCustomerPayments::class)->assertSuccessful()->assertSee('Bank')->assertSee('Posted');
+    Livewire::test(ListInvoices::class)->assertSuccessful()->assertSee('Paid');
 });
 
 it('pays a bill with EWT from the UI', function () {

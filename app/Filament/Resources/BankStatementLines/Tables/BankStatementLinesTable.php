@@ -32,6 +32,7 @@ class BankStatementLinesTable
                     ->state(fn (BankStatementLine $l): string => number_format($l->amount / 100, 2))
                     ->color(fn (BankStatementLine $l): string => $l->amount < 0 ? 'danger' : 'success'),
                 TextColumn::make('status')->badge()
+                    ->formatStateUsing(fn (string $state): string => ucfirst($state))
                     ->color(fn (string $state): string => match ($state) {
                         'matched' => 'success',
                         'ignored' => 'gray',

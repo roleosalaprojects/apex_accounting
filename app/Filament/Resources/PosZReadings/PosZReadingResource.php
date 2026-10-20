@@ -24,6 +24,8 @@ class PosZReadingResource extends Resource
 
     protected static ?string $navigationLabel = 'POS Z-Readings';
 
+    protected static ?string $pluralModelLabel = 'POS Z-readings';
+
     public static function table(Table $table): Table
     {
         return PosZReadingsTable::configure($table);

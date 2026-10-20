@@ -50,6 +50,33 @@ abstract class ReportPage extends Page
         $this->asOf = Carbon::now()->toDateString();
     }
 
+    /** The page is titled as the menu names it, not after the class ("Ar Aging"). */
+    public function getTitle(): string
+    {
+        return static::getNavigationLabel();
+    }
+
+    /**
+     * Column headings whose cells hold prose (names, memos) and may wrap; every
+     * other cell — dates, document numbers, TINs, amounts — stays on one line.
+     *
+     * @var array<int, string>
+     */
+    private const WRAPPING_COLUMNS = [
+        'Account', 'Asset', 'Category', 'Customer', 'Department', 'Description', 'Document',
+        'Equity component', 'Item', 'Line', 'Memo', 'Movement', 'Name', 'Particulars', 'Party',
+        'Reason', 'Section', 'Vendor',
+    ];
+
+    /**
+     * @param  array<int, string>  $columns
+     * @return array<int, bool>
+     */
+    private function wraps(array $columns): array
+    {
+        return array_map(fn (string $column): bool => in_array($column, self::WRAPPING_COLUMNS, true), $columns);
+    }
+
     /**
      * The filter bar: the report's dates and, where it has one, its entity
      * (account, customer, dimension) — bound to $from, $asOf and $entity.
@@ -132,8 +159,11 @@ abstract class ReportPage extends Page
      */
     protected function getViewData(): array
     {
+        $report = $this->payload();
+
         return [
-            'report' => $this->payload(),
+            'report' => $report,
+            'wraps' => $this->wraps($report['columns']),
             'from' => $this->from,
             'asOf' => $this->asOf,
             'usesRange' => $this->usesRange(),

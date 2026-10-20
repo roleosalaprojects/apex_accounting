@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Resources\Invoices\Tables;
 
 use App\Enums\InvoiceStatus;
+use App\Filament\Support\DocumentStatus;
 use App\Filament\Support\Peso;
 use App\Models\Account;
 use App\Models\Invoice;
@@ -30,7 +31,9 @@ class InvoicesTable
                 TextColumn::make('number')->searchable()->sortable()->placeholder('Draft'),
                 TextColumn::make('customer.name')->label('Customer')->searchable(),
                 TextColumn::make('invoice_date')->date()->sortable(),
-                TextColumn::make('status')->badge()->searchable(),
+                TextColumn::make('status')->badge()->searchable()
+                    ->formatStateUsing(fn (InvoiceStatus $state): string => DocumentStatus::label($state))
+                    ->color(fn (InvoiceStatus $state): string => DocumentStatus::color($state)),
                 TextColumn::make('exempt_sales')->label('Exempt')->formatStateUsing(fn (mixed $state): ?string => Peso::state($state))->alignEnd()->sortable(),
                 TextColumn::make('vatable_sales')->label('VATable')->formatStateUsing(fn (mixed $state): ?string => Peso::state($state))->alignEnd()->sortable(),
                 TextColumn::make('vat_amount')->label('VAT')->formatStateUsing(fn (mixed $state): ?string => Peso::state($state))->alignEnd()->sortable(),
