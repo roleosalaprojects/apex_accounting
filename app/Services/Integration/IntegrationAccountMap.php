@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Integration;
 
 use App\Models\Account;
+use App\Models\PosAccountMap;
 use RuntimeException;
 
 /**
@@ -14,19 +15,56 @@ use RuntimeException;
  */
 final class IntegrationAccountMap
 {
-    /** @var array<string, string> */
-    private const POS = [
+    /**
+     * Default account code per POS figure; Settings → POS Accounts overrides
+     * any of them per company (pos_account_maps).
+     *
+     * @var array<string, string>
+     */
+    public const POS = [
+        // Tenders: the debit side of a day's sales
         'cash' => '1110',
         'card' => '1120',
         'ewallet' => '1120',
         'cheque' => '1120',
         'bank_transfer' => '1120',
-        'gift_cert' => '1110',
+        'gift_cert' => '2270',
+        'credit' => '1210',
+        'employee_advance' => '1250',
+        'withholding_tax' => '1450',
+        // The sales side
         'sales_vatable' => '4200',
         'sales_exempt' => '4100',
         'sales_zero_rated' => '4100',
         'output_vat' => '2200',
-        'discount' => '4200',
+        'discount' => '4400',
+        // Differences
+        'adjustment' => '6960',
+        'cash_short_over' => '6970',
+    ];
+
+    /**
+     * What each POS figure is, for the settings page.
+     *
+     * @var array<string, string>
+     */
+    public const POS_LABELS = [
+        'cash' => 'Cash',
+        'card' => 'Card',
+        'ewallet' => 'E-wallet (GCash, Maya)',
+        'cheque' => 'Cheque',
+        'bank_transfer' => 'Bank transfer',
+        'gift_cert' => 'Gift certificates redeemed',
+        'credit' => 'Sold on credit, and collected later',
+        'employee_advance' => "Taken on an employee's advance, and repaid",
+        'withholding_tax' => 'Tax withheld by the customer (EWT)',
+        'sales_vatable' => 'VATable (non-exempt) sales',
+        'sales_exempt' => 'VAT-exempt sales',
+        'sales_zero_rated' => 'Zero-rated sales',
+        'output_vat' => 'Output VAT',
+        'discount' => 'Discounts given',
+        'adjustment' => 'Rounding and other small differences',
+        'cash_short_over' => 'Drawer short or over',
     ];
 
     /** @var array<string, string> */
@@ -52,7 +90,21 @@ final class IntegrationAccountMap
      */
     public function pos(int $companyId): array
     {
-        return $this->resolve($companyId, self::POS);
+        /** @var array<string, int> $chosen */
+        $chosen = PosAccountMap::query()->withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->whereIn('key', array_keys(self::POS))
+            ->pluck('account_id', 'key')->map(fn (mixed $id): int => (int) $id)->all();
+
+        $defaults = array_diff_key(self::POS, $chosen);
+
+        try {
+            $resolved = $this->resolve($companyId, $defaults);
+        } catch (RuntimeException $e) {
+            throw new RuntimeException($e->getMessage().' Pick one in Settings → POS Accounts.', 0, $e);
+        }
+
+        return [...$resolved, ...$chosen];
     }
 
     /**

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Ledger;
 
 use App\Enums\AccountSubtype;
+use App\Enums\TaxpayerType;
 use App\Models\Account;
 use App\Models\Company;
 use App\Models\DocumentSequence;
@@ -28,6 +29,7 @@ final class SetupNewCompany
         '1110' => ['Cash on Hand', AccountSubtype::Cash, false],
         '1120' => ['Cash in Bank', AccountSubtype::Bank, false],
         '1200' => ['Accounts Receivable', AccountSubtype::AccountsReceivable, true],
+        '1210' => ['POS Credit Customers', AccountSubtype::OtherCurrentAsset, false],
         '1250' => ['Advances to Employees', AccountSubtype::OtherCurrentAsset, false],
         '1300' => ['Inventory — Rice', AccountSubtype::Inventory, true],
         '1310' => ['Inventory — POS Hardware', AccountSubtype::Inventory, true],
@@ -48,6 +50,7 @@ final class SetupNewCompany
         '2240' => ['Salaries Payable', AccountSubtype::OtherCurrentLiability, false],
         '2250' => ['Other Payroll Deductions Payable', AccountSubtype::OtherCurrentLiability, false],
         '2260' => ['Employee Reimbursements Payable', AccountSubtype::OtherCurrentLiability, false],
+        '2270' => ['Gift Certificates Outstanding', AccountSubtype::OtherCurrentLiability, false],
         // Equity
         '3100' => ['Share Capital', AccountSubtype::Equity, false],
         '3900' => ['Retained Earnings', AccountSubtype::RetainedEarnings, true],
@@ -56,6 +59,7 @@ final class SetupNewCompany
         '4100' => ['Sales — Rice (VAT-Exempt)', AccountSubtype::Income, false],
         '4200' => ['Sales — POS Systems (VATable)', AccountSubtype::Income, false],
         '4300' => ['Service Income — POS (VATable)', AccountSubtype::Income, false],
+        '4400' => ['Sales Discounts', AccountSubtype::Income, false],
         '4900' => ['Gain/Loss on Asset Disposal', AccountSubtype::OtherIncome, false],
         '4950' => ['Foreign Exchange Gain (Loss)', AccountSubtype::OtherIncome, false],
         // COGS
@@ -71,7 +75,26 @@ final class SetupNewCompany
         '6600' => ['Transportation & Delivery', AccountSubtype::Expense, false],
         '6800' => ['Depreciation Expense', AccountSubtype::DepreciationExpense, false],
         '6850' => ['Non-creditable Input VAT', AccountSubtype::Expense, false],
+        '6960' => ['POS Rounding & Variance', AccountSubtype::OtherExpense, false],
+        '6970' => ['Cash Short & Over', AccountSubtype::OtherExpense, false],
         '6999' => ['Rounding Differences', AccountSubtype::OtherExpense, true],
+    ];
+
+    /**
+     * Names a non-VAT company gets instead: the defaults above describe the
+     * demo company's rice-and-POS-hardware trade, a store's chart should not.
+     * Codes stay the same, so everything that finds an account by code works.
+     *
+     * @var array<int, string> keyed by code (PHP keeps numeric keys as ints)
+     */
+    public const NON_VAT_NAMES = [
+        '1300' => 'Inventory — Merchandise',
+        '1310' => 'Inventory — Other',
+        '4100' => 'Sales — Exempt Goods',
+        '4200' => 'Sales — Non-exempt Goods',
+        '4300' => 'Service Income',
+        '5100' => 'Cost of Goods Sold',
+        '5200' => 'Cost of Goods Sold — Other',
     ];
 
     /**
@@ -137,11 +160,13 @@ final class SetupNewCompany
                 );
             }
 
+            $nonVat = $company->taxpayer_type === TaxpayerType::NonVat;
+
             foreach (self::ACCOUNTS as $code => [$name, $subtype, $isSystem]) {
                 Account::query()->firstOrCreate(
                     ['company_id' => $company->id, 'code' => $code],
                     [
-                        'name' => $name,
+                        'name' => $nonVat ? (self::NON_VAT_NAMES[$code] ?? $name) : $name,
                         'type' => $subtype->type(),
                         'subtype' => $subtype,
                         'normal_balance' => $subtype->normalBalance(),

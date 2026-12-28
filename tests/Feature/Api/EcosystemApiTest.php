@@ -36,7 +36,7 @@ function posZreadingPayload(int $companyId): array
 it('stages a POS Z-reading without posting it to the ledger (pos:post)', function () {
     Passport::actingAs($this->client, ['pos:post']);
 
-    $response = $this->postJson('/api/v1/pos/z-readings', posZreadingPayload($this->company->id));
+    $response = $this->withHeaders(['Idempotency-Key' => 'pos-z-1'])->postJson('/api/v1/pos/z-readings', posZreadingPayload($this->company->id));
 
     // The reading lands in the integration inbox as pending — nothing posts.
     $response->assertCreated()
@@ -61,7 +61,7 @@ it('rejects an inconsistent (unbalanced) Z-reading without staging it', function
     $payload = posZreadingPayload($this->company->id);
     $payload['tenders'] = ['cash' => 1_000_00]; // does not match the sales total
 
-    $this->postJson('/api/v1/pos/z-readings', $payload)->assertStatus(422);
+    $this->withHeaders(['Idempotency-Key' => 'pos-z-2'])->postJson('/api/v1/pos/z-readings', $payload)->assertStatus(422);
     expect(PosZReading::query()->count())->toBe(0)
         ->and(JournalEntry::query()->count())->toBe(0);
 });

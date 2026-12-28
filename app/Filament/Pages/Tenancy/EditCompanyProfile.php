@@ -7,6 +7,7 @@ namespace App\Filament\Pages\Tenancy;
 use App\Actions\Admin\ExportCompanyData;
 use App\Enums\CompanyRole;
 use App\Enums\TaxpayerType;
+use App\Filament\Support\PesoInput;
 use App\Models\Company;
 use App\Models\User;
 use App\Support\Rbac\RbacRegistry;
@@ -53,6 +54,10 @@ class EditCompanyProfile extends EditTenantProfile
                     ->helperText('Drafts must be approved by an Owner or Accountant before they post.'),
                 Toggle::make('block_negative_inventory')
                     ->label('Block negative inventory'),
+                PesoInput::make('pos_variance_limit')
+                    ->label('Largest unexplained difference on a POS day')
+                    ->required()->minValue(0)
+                    ->helperText('A Z-reading from Apex POS whose rounding and other unexplained differences come to more than this is refused.'),
                 CheckboxList::make('mfa_required_roles')
                     ->label('Roles that must sign in with an authenticator app')
                     ->options(collect(CompanyRole::cases())->mapWithKeys(fn (CompanyRole $r): array => [$r->value => ucfirst($r->value)])->all())

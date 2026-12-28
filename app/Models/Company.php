@@ -23,6 +23,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property bool $require_approval
  * @property list<string>|null $mfa_required_roles
  * @property bool $block_negative_inventory
+ * @property int $pos_variance_limit largest unexplained POS difference accepted, centavos
  * @property string $currency_code
  * @property bool $is_active
  */
@@ -41,6 +42,7 @@ final class Company extends Model
             'require_approval' => 'boolean',
             'mfa_required_roles' => 'array',
             'block_negative_inventory' => 'boolean',
+            'pos_variance_limit' => 'integer',
             'is_active' => 'boolean',
         ];
     }

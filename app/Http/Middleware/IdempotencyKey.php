@@ -19,11 +19,16 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class IdempotencyKey
 {
-    public function handle(Request $request, Closure $next): Response
+    /**
+     * @param  string  $mode  "required" (idempotency:required) refuses a request without a key
+     */
+    public function handle(Request $request, Closure $next, string $mode = 'optional'): Response
     {
         $key = $request->header('Idempotency-Key');
         if ($key === null || $key === '') {
-            return $next($request);
+            return $mode === 'required'
+                ? new JsonResponse(['message' => 'Send an Idempotency-Key header with this request.'], 428)
+                : $next($request);
         }
 
         $userId = Auth::id();

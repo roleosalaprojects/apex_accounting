@@ -25,7 +25,7 @@ Route::prefix('v1')->middleware('auth:api')->group(function (): void {
 
     // Apex POS — end-of-day sales / Z-reading mapped to a journal entry.
     Route::post('pos/z-readings', [PosZReadingController::class, 'store'])
-        ->middleware(['scope:pos:post', 'idempotency']);
+        ->middleware(['scope:pos:post', 'idempotency:required']);
 
     // Charlie HRMS — payroll summary mapped to a journal entry.
     Route::post('hrms/payroll', [HrmsPayrollController::class, 'store'])
