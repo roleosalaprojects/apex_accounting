@@ -18,7 +18,7 @@ use Livewire\Livewire;
 /*
  * The accountant's side of the Apex POS link: the accounts a store's days
  * post to, the company's own limit on unexplained differences, and an inbox
- * that shows which terminal and cashier a reading came from.
+ * whose details show which terminal and cashier a reading came from.
  */
 beforeEach(function () {
     $this->company = makeCompany(['taxpayer_type' => TaxpayerType::NonVat]);
@@ -100,7 +100,7 @@ it('sets the company\'s limit on unexplained POS differences in pesos', function
     expect($this->company->refresh()->pos_variance_limit)->toBe(7500);
 });
 
-it('shows the terminal, cashier, adjustment and short in the inbox, and the rest in its details', function () {
+it('shows the adjustment and short in the inbox, and the terminal, cashier and the rest in its details', function () {
     $reading = PosZReading::factory()->create([
         'company_id' => $this->company->id, 'reference' => 'Z-91-0-1',
         'vatable_sales' => 0, 'exempt_sales' => 4120517, 'vat_amount' => 0, 'discounts' => 0,
@@ -111,8 +111,9 @@ it('shows the terminal, cashier, adjustment and short in the inbox, and the rest
 
     Livewire::test(ListPosZReadings::class)
         ->assertCanSeeTableRecords([$reading])
-        ->assertSee('Z-91-0-1')->assertSee('Counter 1')->assertSee('Ana Reyes')
-        ->assertSee('-0.03')->assertSee('-0.20')
+        ->assertSee('Z-91-0-1')->assertSee('-0.03')->assertSee('-0.20')
+        // One column fewer keeps "Import as draft" on a laptop screen; the terminal is a toggle away.
+        ->assertTableColumnExists('terminal')->assertDontSee('Ana Reyes')
         ->mountAction(TestAction::make('details')->table($reading))
-        ->assertMountedActionModalSee(['000101', '000188', '43,205.00', 'Counter 1']);
+        ->assertMountedActionModalSee(['000101', '000188', '43,205.00', 'Counter 1', 'Ana Reyes']);
 });

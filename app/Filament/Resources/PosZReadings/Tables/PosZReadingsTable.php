@@ -35,11 +35,11 @@ class PosZReadingsTable
             ->columns([
                 TextColumn::make('business_date')->label('Date')->date()->sortable(),
                 TextColumn::make('reference')->label('Z-reading')->placeholder('—')->searchable(),
+                // Hidden until asked for, so "Import as draft" stays on a laptop screen; Details shows both.
                 TextColumn::make('terminal')->label('Terminal')->placeholder('—')
-                    ->state(fn (PosZReading $r): ?string => self::meta($r, 'pos_name')),
-                TextColumn::make('cashier')->placeholder('—')
-                    ->state(fn (PosZReading $r): ?string => self::meta($r, 'cashier'))
-                    ->toggleable(),
+                    ->state(fn (PosZReading $r): ?string => self::meta($r, 'pos_name'))
+                    ->description(fn (PosZReading $r): ?string => self::meta($r, 'cashier'))
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('total_sales')->label('Sales')->alignEnd()
                     ->state(fn (PosZReading $r): string => self::pesos($r->totalSales())),
                 TextColumn::make('vat_amount')->label('Output VAT')->alignEnd()
@@ -79,11 +79,16 @@ class PosZReadingsTable
                     PosZReadingStatus::Dismissed->value => 'Dismissed',
                 ]),
             ])
+            // A click on the row opens its details too.
+            ->recordAction('details')
             ->recordActions([
                 Action::make('details')
                     ->label('Details')->icon('heroicon-o-eye')->color('gray')
+                    ->iconButton()->tooltip('Details')
                     ->modalHeading(fn (PosZReading $r): string => 'Z-reading '.($r->reference ?? "#{$r->id}"))
                     ->modalSubmitAction(false)->modalCancelActionLabel('Close')
+                    // Focusing "Close" scrolled a long reading to its end; open at the top.
+                    ->modalAutofocus(false)
                     ->schema(fn (PosZReading $r): array => self::details($r)),
                 Action::make('import')
                     ->label('Import as draft')->icon('heroicon-o-arrow-right-circle')->color('success')
