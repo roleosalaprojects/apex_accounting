@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\V1\HrmsLoanController;
 use App\Http\Controllers\Api\V1\HrmsPayrollController;
 use App\Http\Controllers\Api\V1\InvoiceController;
 use App\Http\Controllers\Api\V1\JournalEntryController;
+use App\Http\Controllers\Api\V1\PosConnectionController;
 use App\Http\Controllers\Api\V1\PosZReadingController;
 use App\Http\Controllers\Api\V1\ReportController;
 use Illuminate\Support\Facades\Route;
@@ -26,6 +27,10 @@ Route::prefix('v1')->middleware('auth:api')->group(function (): void {
     // Apex POS — end-of-day sales / Z-reading mapped to a journal entry.
     Route::post('pos/z-readings', [PosZReadingController::class, 'store'])
         ->middleware(['scope:pos:post', 'idempotency:required']);
+
+    // The backend's "Test connection": which company the key writes to. Read-only.
+    Route::get('pos/connection', [PosConnectionController::class, 'show'])
+        ->middleware('scope:pos:post');
 
     // Charlie HRMS — payroll summary mapped to a journal entry.
     Route::post('hrms/payroll', [HrmsPayrollController::class, 'store'])
