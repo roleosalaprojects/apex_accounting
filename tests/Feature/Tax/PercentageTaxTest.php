@@ -23,7 +23,7 @@ use App\Services\Tax\TaxReturnService;
  * of VAT-exempt goods such as rice (§109(1)(A)): §116 reaches only sales that
  * are exempt because the seller is under the ₱3M threshold. Rice is known by
  * its item's VAT-exempt flag on invoices and credit memos, and by the reading's
- * exempt sales from the POS.
+ * exempt sales from the POS, which takes its share of the day's discounts.
  */
 beforeEach(function () {
     $this->company = makeCompany(['taxpayer_type' => TaxpayerType::NonVat]);
@@ -79,8 +79,8 @@ it('leaves rice out of the 3% and keeps every other sale in it', function () {
         storeLine($this->sardines, 'Sardines 155g', 5_000_00),
         storeLine(null, 'Delivery', 1_000_00),
     ]);
-    // A posted Z-reading: ₱50,000 non-rice, ₱20,000 rice, ₱1,000 discounts.
-    storeReading('2026-06-20', 'Z-0620', 50_000_00, 20_000_00, 1_000_00, post: true);
+    // A posted Z-reading: ₱60,000 non-rice, ₱20,000 rice, ₱1,000 discounts (a quarter of them on rice).
+    storeReading('2026-06-20', 'Z-0620', 60_000_00, 20_000_00, 1_000_00, post: true);
     // Returns: one sack of rice and some sardines.
     app(PostCreditMemo::class)->handle(CreditMemoData::from([
         'company_id' => $this->company->id, 'customer_id' => $this->customer->id, 'memo_date' => '2026-06-25',
@@ -91,8 +91,8 @@ it('leaves rice out of the 3% and keeps every other sale in it', function () {
     storeReading('2026-06-21', 'Z-0621', 0, 99_000_00, 0, post: false);
     storeInvoice('2026-07-01', [storeLine($this->rice, 'Rice 25kg', 7_000_00)]);
 
-    $sales = 10_000_00 + 5_000_00 + 1_000_00 + (50_000_00 + 20_000_00 - 1_000_00) - 2_000_00 - 500_00;
-    $rice = 10_000_00 + 20_000_00 - 2_000_00;
+    $sales = 10_000_00 + 5_000_00 + 1_000_00 + (60_000_00 + 20_000_00 - 1_000_00) - 2_000_00 - 500_00;
+    $rice = 10_000_00 + (20_000_00 - 250_00) - 2_000_00;
 
     expect(q2PercentageTax())->toBe([
         'total_sales' => $sales,
@@ -106,8 +106,23 @@ it('leaves rice out of the 3% and keeps every other sale in it', function () {
 it('taxes a store that sells no rice on all its sales', function () {
     storeInvoice('2026-05-10', [storeLine($this->sardines, 'Sardines 155g', 5_000_00)]);
     storeReading('2026-06-20', 'Z-0620', 50_000_00, 0, 0, post: true);
+    // A day with no sales, only a credit customer paying: nothing to share discounts over.
+    $collection = PosZReading::factory()->create([
+        'company_id' => $this->company->id, 'business_date' => '2026-06-21', 'reference' => 'Z-0621',
+        'vatable_sales' => 0, 'vat_amount' => 0, 'exempt_sales' => 0, 'zero_rated_sales' => 0, 'discounts' => 0,
+        'tenders' => [], 'collections' => ['cash' => 3_000_00],
+    ]);
+    app(PostDraftJournalEntry::class)->handle(app(ImportPosZReading::class)->handle($collection, $this->owner), $this->owner);
 
     expect(q2PercentageTax())->toMatchArray([
         'total_sales' => 55_000_00, 'exempt_goods' => 0, 'gross_receipts' => 55_000_00, 'tax_due' => 1_650_00,
+    ]);
+});
+
+it('taxes nothing on a day of rice alone, discounts and all', function () {
+    storeReading('2026-06-20', 'Z-0620', 0, 10_000_00, 500_00, post: true);
+
+    expect(q2PercentageTax())->toMatchArray([
+        'total_sales' => 9_500_00, 'exempt_goods' => 9_500_00, 'gross_receipts' => 0, 'tax_due' => 0,
     ]);
 });

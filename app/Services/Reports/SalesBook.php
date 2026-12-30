@@ -48,12 +48,19 @@ final class SalesBook
      * invoice and credit memo lines whose item is flagged VAT-exempt, and the
      * exempt sales of POS readings, from the same documents the book counts.
      * The 2551Q leaves it out of its 3%. A reading's discounts aren't split by
-     * goods, so they stay with the rest of its sales.
+     * goods, so its exempt sales take their share of them by value.
      */
     public function exemptGoods(int $companyId, string $from, string $asOf): int
     {
+        $pos = $this->posReadingQuery($companyId, $from, $asOf)->get()
+            ->sum(function (PosZReading $r): int {
+                $gross = $r->vatable_sales + $r->vat_amount + $r->exempt_sales + $r->zero_rated_sales;
+
+                return $r->exempt_sales - ($gross === 0 ? 0 : (int) round($r->discounts * $r->exempt_sales / $gross));
+            });
+
         return $this->exemptLines('invoice_lines', 'invoice_id', $this->invoiceQuery($companyId, $from, $asOf))
-            + (int) array_sum(array_column($this->posSales($companyId, $from, $asOf), 'exempt'))
+            + (int) $pos
             - $this->exemptLines('credit_memo_lines', 'credit_memo_id', $this->creditMemoQuery($companyId, $from, $asOf));
     }
 
@@ -124,17 +131,7 @@ final class SalesBook
      */
     private function posSales(int $companyId, string $from, string $asOf): array
     {
-        return PosZReading::query()->withoutGlobalScopes()
-            ->where('company_id', $companyId)
-            ->where('status', PosZReadingStatus::Imported->value)
-            ->whereExists(fn (QueryBuilder $entry) => $entry->from('journal_entries')
-                ->whereColumn('journal_entries.source_id', 'pos_z_readings.id')
-                ->where('journal_entries.source_type', 'pos.zreading')
-                ->where('journal_entries.company_id', $companyId)
-                ->where('journal_entries.status', JournalStatus::Posted->value)
-                ->whereNull('journal_entries.reversal_of_id'))
-            ->whereDate('business_date', '>=', $from)
-            ->whereDate('business_date', '<=', $asOf)
+        return $this->posReadingQuery($companyId, $from, $asOf)
             ->orderBy('business_date')->get()
             ->map(fn (PosZReading $reading): array => [
                 'date' => $reading->business_date->toDateString(),
@@ -147,6 +144,24 @@ final class SalesBook
                 'output_vat' => $reading->vat_amount,
                 'total' => $reading->vatable_sales + $reading->vat_amount + $reading->exempt_sales + $reading->zero_rated_sales - $reading->discounts,
             ])->all();
+    }
+
+    /**
+     * @return Builder<PosZReading>
+     */
+    private function posReadingQuery(int $companyId, string $from, string $asOf): Builder
+    {
+        return PosZReading::query()->withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->where('status', PosZReadingStatus::Imported->value)
+            ->whereExists(fn (QueryBuilder $entry) => $entry->from('journal_entries')
+                ->whereColumn('journal_entries.source_id', 'pos_z_readings.id')
+                ->where('journal_entries.source_type', 'pos.zreading')
+                ->where('journal_entries.company_id', $companyId)
+                ->where('journal_entries.status', JournalStatus::Posted->value)
+                ->whereNull('journal_entries.reversal_of_id'))
+            ->whereDate('business_date', '>=', $from)
+            ->whereDate('business_date', '<=', $asOf);
     }
 
     /**
