@@ -199,16 +199,22 @@ final class TaxReturnService
 
     /**
      * 2551Q percentage tax: 3% of gross sales/receipts (NIRC §116), for non-VAT
-     * taxpayers.
+     * taxpayers. Sales of VAT-exempt goods such as rice (§109(1)(A)) are not in
+     * it: §116 reaches only sales that are exempt because the seller is under
+     * the ₱3M VAT threshold.
      *
-     * @return array{gross_receipts: int, rate: float, tax_due: int}
+     * @return array{total_sales: int, exempt_goods: int, gross_receipts: int, rate: float, tax_due: int}
      */
     private function percentageTax(int $companyId, string $from, string $to): array
     {
-        $gross = $this->salesBook->build($companyId, $from, $to)['totals']['total'];
+        $sales = $this->salesBook->build($companyId, $from, $to)['totals']['total'];
+        $exemptGoods = $this->salesBook->exemptGoods($companyId, $from, $to);
+        $gross = $sales - $exemptGoods;
         $rate = 0.03;
 
         return [
+            'total_sales' => $sales,
+            'exempt_goods' => $exemptGoods,
             'gross_receipts' => $gross,
             'rate' => $rate,
             'tax_due' => (int) round($gross * $rate),

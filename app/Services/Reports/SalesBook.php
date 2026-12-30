@@ -10,7 +10,9 @@ use App\Enums\PosZReadingStatus;
 use App\Models\CreditMemo;
 use App\Models\Invoice;
 use App\Models\PosZReading;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Sales Book (§12.11): every sale of the period, one row per document —
@@ -42,15 +44,61 @@ final class SalesBook
     }
 
     /**
-     * @return list<array<string, mixed>>
+     * How much of the book is VAT-exempt goods such as rice (NIRC §109(1)(A)):
+     * invoice and credit memo lines whose item is flagged VAT-exempt, and the
+     * exempt sales of POS readings, from the same documents the book counts.
+     * The 2551Q leaves it out of its 3%. A reading's discounts aren't split by
+     * goods, so they stay with the rest of its sales.
      */
-    private function invoices(int $companyId, string $from, string $asOf): array
+    public function exemptGoods(int $companyId, string $from, string $asOf): int
+    {
+        return $this->exemptLines('invoice_lines', 'invoice_id', $this->invoiceQuery($companyId, $from, $asOf))
+            + (int) array_sum(array_column($this->posSales($companyId, $from, $asOf), 'exempt'))
+            - $this->exemptLines('credit_memo_lines', 'credit_memo_id', $this->creditMemoQuery($companyId, $from, $asOf));
+    }
+
+    /**
+     * @param  Builder<Invoice>|Builder<CreditMemo>  $documents
+     */
+    private function exemptLines(string $table, string $parent, Builder $documents): int
+    {
+        return (int) DB::table($table)
+            ->join('items', 'items.id', '=', "{$table}.item_id")
+            ->where('items.is_vat_exempt_item', true)
+            ->whereIn("{$table}.{$parent}", $documents->select('id'))
+            ->sum(DB::raw("{$table}.line_total + {$table}.vat_amount"));
+    }
+
+    /**
+     * @return Builder<Invoice>
+     */
+    private function invoiceQuery(int $companyId, string $from, string $asOf): Builder
     {
         return Invoice::query()->withoutGlobalScopes()
             ->where('company_id', $companyId)
             ->where('status', '!=', InvoiceStatus::Voided->value)
             ->whereDate('invoice_date', '>=', $from)
-            ->whereDate('invoice_date', '<=', $asOf)
+            ->whereDate('invoice_date', '<=', $asOf);
+    }
+
+    /**
+     * @return Builder<CreditMemo>
+     */
+    private function creditMemoQuery(int $companyId, string $from, string $asOf): Builder
+    {
+        return CreditMemo::query()->withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->whereIn('status', ['posted', 'applied'])
+            ->whereDate('memo_date', '>=', $from)
+            ->whereDate('memo_date', '<=', $asOf);
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function invoices(int $companyId, string $from, string $asOf): array
+    {
+        return $this->invoiceQuery($companyId, $from, $asOf)
             ->with('customer')
             ->orderBy('invoice_date')->get()
             ->map(fn (Invoice $invoice): array => [
@@ -106,11 +154,7 @@ final class SalesBook
      */
     private function creditMemos(int $companyId, string $from, string $asOf): array
     {
-        return CreditMemo::query()->withoutGlobalScopes()
-            ->where('company_id', $companyId)
-            ->whereIn('status', ['posted', 'applied'])
-            ->whereDate('memo_date', '>=', $from)
-            ->whereDate('memo_date', '<=', $asOf)
+        return $this->creditMemoQuery($companyId, $from, $asOf)
             ->with('customer')
             ->orderBy('memo_date')->get()
             ->map(fn (CreditMemo $memo): array => [

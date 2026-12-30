@@ -85,6 +85,9 @@ class TaxReturnsTable
             'tax_due' => 'Tax due',
             'total_base' => 'Total income payments',
             'by_atc' => 'ATCs',
+            'total_sales' => 'Total sales (Sales Book)',
+            'exempt_goods' => 'Less: VAT-exempt goods (rice)',
+            'gross_receipts' => 'Gross sales subject to percentage tax',
             default => ucwords(str_replace('_', ' ', $key)),
         };
     }
